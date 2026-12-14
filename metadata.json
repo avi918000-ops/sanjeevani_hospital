@@ -1,0 +1,6 @@
+{
+  "name": "NIMACT HOSPITAL MANAGEMENT PRO MAX",
+  "description": "Enterprise hospital management system with role-based clinical workspaces, live Firestore telemetry, audit logging, and theme customization.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

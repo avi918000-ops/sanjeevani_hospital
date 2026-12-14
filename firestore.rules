@@ -1,0 +1,1298 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function hasRole(roles) {
+      return request.auth != null
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in roles
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.active == true;
+    }
+
+    // 1. One-time Admin Setup Sentinel (authenticated read only; zero public access)
+    match /system/setup {
+      allow get: if request.auth != null;
+      allow list, update, delete: if false;
+      allow create: if request.auth != null
+        && !exists(/databases/$(database)/documents/system/setup)
+        && request.resource.data.keys().hasAll(['adminInitialized', 'initializedAt'])
+        && request.resource.data.keys().hasOnly(['adminInitialized', 'initializedAt'])
+        && request.resource.data.adminInitialized == true
+        && request.resource.data.initializedAt == request.time
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'Admin';
+    }
+
+    // 2. Staff Users & Roles (RBAC Master Source of Truth)
+    match /users/{userId} {
+      allow get: if request.auth != null && (request.auth.uid == userId || hasRole(['Admin']));
+      allow list: if hasRole(['Admin']);
+
+      allow create: if request.auth != null
+        && request.resource.data.uid == userId
+        && request.resource.data.username is string
+        && request.resource.data.username.size() >= 3
+        && request.resource.data.username.size() <= 32
+        && request.resource.data.fullName is string
+        && request.resource.data.fullName.size() >= 2
+        && request.resource.data.fullName.size() <= 100
+        && request.resource.data.role in ['Admin', 'Doctor', 'Receptionist', 'Accountant', 'Pharmacist', 'Lab Technician']
+        && request.resource.data.active is bool
+        && request.resource.data.mustChangePassword is bool
+        && request.resource.data.themePreference is map
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && (
+          (!exists(/databases/$(database)/documents/system/setup)
+            && request.auth.uid == userId
+            && request.resource.data.role == 'Admin'
+            && request.resource.data.active == true
+            && existsAfter(/databases/$(database)/documents/system/setup))
+          || (hasRole(['Admin']) && request.resource.data.createdBy == request.auth.uid)
+        );
+
+      allow update: if request.auth != null
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.username == resource.data.username
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.role in ['Admin', 'Doctor', 'Receptionist', 'Accountant', 'Pharmacist', 'Lab Technician']
+        && request.resource.data.active is bool
+        && request.resource.data.themePreference is map
+        && (
+          hasRole(['Admin'])
+          || (
+            request.auth.uid == userId
+            && resource.data.active == true
+            && request.resource.data.role == resource.data.role
+            && request.resource.data.active == resource.data.active
+            && (
+              request.resource.data.diff(resource.data).affectedKeys().hasOnly(['themePreference', 'language', 'updatedAt'])
+              || (resource.data.mustChangePassword == true && request.resource.data.mustChangePassword == false && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['mustChangePassword', 'updatedAt']))
+            )
+          )
+        );
+
+      allow delete: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidDemoCreate(data) {
+      return !('isDemo' in data)
+        || (data.isDemo is bool && (data.isDemo == false || hasRole(['Admin'])));
+    }
+
+    function isValidDemoUpdate(incoming, existing) {
+      return hasRole(['Admin'])
+        || (
+          (!('isDemo' in incoming) || (incoming.isDemo is bool && incoming.isDemo == false))
+          && (!('isDemo' in existing) || existing.isDemo == false)
+        )
+        || (
+          ('isDemo' in incoming) && ('isDemo' in existing)
+          && incoming.isDemo is bool && incoming.isDemo == existing.isDemo
+        );
+    }
+
+    function isValidBranding(data) {
+      return data.hospitalName is string
+        && data.hospitalName.size() >= 2
+        && data.hospitalName.size() <= 120
+        && data.appName is string
+        && data.appName.size() >= 2
+        && data.appName.size() <= 120
+        && (!('tagline' in data) || (data.tagline is string && data.tagline.size() <= 160))
+        && (!('aboutText' in data) || (data.aboutText is string && data.aboutText.size() <= 1200))
+        && (!('address' in data) || (data.address is string && data.address.size() <= 300))
+        && (!('phone' in data) || (data.phone is string && data.phone.size() <= 40))
+        && (!('email' in data) || (data.email is string && data.email.size() <= 120))
+        && (!('gstNumber' in data) || (data.gstNumber is string && data.gstNumber.size() <= 32))
+        && (!('logoDataUrl' in data) || (data.logoDataUrl is string && data.logoDataUrl.size() <= 750000))
+        && (!('bannerDataUrl' in data) || (data.bannerDataUrl is string && data.bannerDataUrl.size() <= 750000))
+        && (!('developerName' in data) || (data.developerName is string && data.developerName.size() <= 100))
+        && (!('developerEmail' in data) || (data.developerEmail is string && data.developerEmail.size() <= 120))
+        && (!('developerPhone' in data) || (data.developerPhone is string && data.developerPhone.size() <= 40))
+        && (!('socialLinks' in data) || (data.socialLinks is list && data.socialLinks.size() <= 10))
+        && (!('enabledLanguages' in data) || (data.enabledLanguages is list && data.enabledLanguages.size() <= 25))
+        && data.updatedAt == request.time
+        && data.updatedBy == request.auth.uid;
+    }
+
+    function isValidNotice(data) {
+      return data.title is string
+        && data.title.size() >= 2
+        && data.title.size() <= 200
+        && data.category in ['results_announcements', 'important_notices']
+        && data.publishedIsoDate is string
+        && data.publishedIsoDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && (!('linkUrl' in data) || (data.linkUrl is string && data.linkUrl.size() <= 500))
+        && (!('fileName' in data) || (data.fileName is string && data.fileName.size() <= 160))
+        && (!('fileDataUrl' in data) || (data.fileDataUrl is string && data.fileDataUrl.size() <= 750000))
+        && data.updatedAt == request.time;
+    }
+
+    // 3. Hospital Branding Settings (publicly readable for home page; Admin write only)
+    match /settings/branding {
+      allow get: if true;
+      allow list, delete: if false;
+      allow create, update: if request.auth != null
+        && isValidBranding(request.resource.data)
+        && (
+          hasRole(['Admin'])
+          || (!exists(/databases/$(database)/documents/system/setup)
+            && existsAfter(/databases/$(database)/documents/system/setup))
+        );
+    }
+
+    // 4. Public Hospital Notices (publicly readable for home page; Admin create/update/delete only)
+    match /notices/{noticeId} {
+      allow read: if true;
+      allow create: if isValidId(noticeId)
+        && hasRole(['Admin'])
+        && isValidNotice(request.resource.data)
+        && isValidDemoCreate(request.resource.data)
+        && request.resource.data.createdAt == request.time;
+      allow update: if isValidId(noticeId)
+        && hasRole(['Admin'])
+        && isValidNotice(request.resource.data)
+        && isValidDemoUpdate(request.resource.data, resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isValidId(noticeId) && hasRole(['Admin']);
+    }
+
+    // 5. Immutable Audit Logs
+    match /auditLogs/{logId} {
+      allow get, list: if hasRole(['Admin']);
+      allow create: if request.auth != null
+        && isValidId(logId)
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.timestamp == request.time
+        && (
+          hasRole(['Admin', 'Doctor', 'Receptionist', 'Accountant', 'Pharmacist', 'Lab Technician'])
+          || (!exists(/databases/$(database)/documents/system/setup)
+            && existsAfter(/databases/$(database)/documents/system/setup))
+        );
+      allow update, delete: if false;
+    }
+
+    function isValidPatient(data) {
+      return data.uhid is string && data.uhid.size() >= 5 && data.uhid.size() <= 40
+        && data.patientCode is string && data.patientCode.size() >= 5 && data.patientCode.size() <= 40
+        && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120
+        && data.age is number && data.age >= 0 && data.age <= 150
+        && data.gender in ['Male', 'Female', 'Other']
+        && data.phone is string && data.phone.size() >= 6 && data.phone.size() <= 24
+        && data.address is string && data.address.size() <= 300
+        && data.bloodGroup in ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-', 'Unknown']
+        && data.emergencyContact is string && data.emergencyContact.size() <= 120
+        && data.allergies is string && data.allergies.size() <= 500
+        && data.registrationIsoDate is string && data.registrationIsoDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.active is bool
+        && data.updatedAt == request.time;
+    }
+
+    function isValidDoctor(data) {
+      return data.doctorCode is string && data.doctorCode.size() >= 3 && data.doctorCode.size() <= 40
+        && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120
+        && data.specialization is string && data.specialization.size() >= 2 && data.specialization.size() <= 100
+        && data.department is string && data.department.size() >= 2 && data.department.size() <= 80
+        && data.qualification is string && data.qualification.size() >= 2 && data.qualification.size() <= 120
+        && data.consultationFeeInr is number && data.consultationFeeInr >= 0 && data.consultationFeeInr <= 1000000
+        && data.weeklyAvailability is list && data.weeklyAvailability.size() <= 21
+        && data.active is bool
+        && data.updatedAt == request.time;
+    }
+
+    function isValidAppointment(data) {
+      return data.appointmentNumber is string && data.appointmentNumber.size() >= 4 && data.appointmentNumber.size() <= 40
+        && data.patientId is string && isValidId(data.patientId)
+        && data.patientUhid is string && data.patientUhid.size() <= 40
+        && data.patientName is string && data.patientName.size() >= 2 && data.patientName.size() <= 120
+        && data.doctorId is string && isValidId(data.doctorId)
+        && data.doctorName is string && data.doctorName.size() >= 2 && data.doctorName.size() <= 120
+        && data.doctorDepartment is string && data.doctorDepartment.size() <= 80
+        && data.doctorStaffUid is string && data.doctorStaffUid.size() <= 128
+        && data.appointmentIsoDate is string && data.appointmentIsoDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.timeSlot is string && data.timeSlot.matches('^\\d{2}:\\d{2}$')
+        && data.status in ['Scheduled', 'Completed', 'Cancelled', 'No-show']
+        && data.notes is string && data.notes.size() <= 500
+        && data.consultationFeeInr is number && data.consultationFeeInr >= 0
+        && data.updatedAt == request.time;
+    }
+
+    // 1B. Atomic Sequence Counters (UHID / Doctor Code)
+    match /system/counters {
+      allow get: if hasRole(['Admin', 'Receptionist', 'Doctor']);
+      allow list, delete: if false;
+      allow create, update: if hasRole(['Admin', 'Receptionist', 'Doctor'])
+        && request.resource.data.keys().hasAll(['nextPatientSeq', 'nextDoctorSeq', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['nextPatientSeq', 'nextDoctorSeq', 'updatedAt'])
+        && request.resource.data.nextPatientSeq is int
+        && request.resource.data.nextPatientSeq >= 0
+        && request.resource.data.nextDoctorSeq is int
+        && request.resource.data.nextDoctorSeq >= 0
+        && request.resource.data.updatedAt == request.time;
+    }
+
+    // 6. Patients
+    match /patients/{patientId} {
+      allow read: if hasRole(['Admin', 'Doctor', 'Receptionist', 'Accountant', 'Pharmacist', 'Lab Technician']);
+      allow create: if isValidId(patientId)
+        && hasRole(['Admin', 'Receptionist', 'Doctor'])
+        && isValidPatient(request.resource.data)
+        && isValidDemoCreate(request.resource.data)
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt == request.time;
+      allow update: if isValidId(patientId)
+        && hasRole(['Admin', 'Receptionist', 'Doctor'])
+        && isValidPatient(request.resource.data)
+        && isValidDemoUpdate(request.resource.data, resource.data)
+        && request.resource.data.uhid == resource.data.uhid
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isValidId(patientId) && hasRole(['Admin']);
+    }
+
+    // 7. Doctors Roster
+    match /doctors/{doctorId} {
+      allow read: if hasRole(['Admin', 'Doctor', 'Receptionist', 'Accountant', 'Pharmacist', 'Lab Technician']);
+      allow create: if isValidId(doctorId)
+        && hasRole(['Admin'])
+        && isValidDoctor(request.resource.data)
+        && isValidDemoCreate(request.resource.data)
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt == request.time;
+      allow update: if isValidId(doctorId)
+        && hasRole(['Admin'])
+        && isValidDoctor(request.resource.data)
+        && isValidDemoUpdate(request.resource.data, resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isValidId(doctorId) && hasRole(['Admin']);
+    }
+
+    // 8. Appointments (Doctor role strictly scoped to own appointments)
+    match /appointments/{appointmentId} {
+      allow read: if hasRole(['Admin', 'Receptionist'])
+        || (hasRole(['Doctor']) && resource.data.doctorStaffUid == request.auth.uid);
+      allow create: if isValidId(appointmentId)
+        && hasRole(['Admin', 'Receptionist'])
+        && isValidAppointment(request.resource.data)
+        && isValidDemoCreate(request.resource.data)
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt == request.time;
+      allow update: if isValidId(appointmentId)
+        && isValidAppointment(request.resource.data)
+        && isValidDemoUpdate(request.resource.data, resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.patientId == resource.data.patientId
+        && request.resource.data.doctorId == resource.data.doctorId
+        && (
+          hasRole(['Admin', 'Receptionist'])
+          || (
+            hasRole(['Doctor'])
+            && resource.data.doctorStaffUid == request.auth.uid
+            && request.resource.data.doctorStaffUid == resource.data.doctorStaffUid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'notes', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(appointmentId) && hasRole(['Admin']);
+    }
+
+    // 8B. Atomic Appointment Slot Locks (no patient PII; prevents double booking)
+    match /appointmentSlots/{slotKey} {
+      allow read: if hasRole(['Admin', 'Receptionist', 'Doctor']);
+      allow create, update: if isValidId(slotKey)
+        && hasRole(['Admin', 'Receptionist', 'Doctor'])
+        && isValidDemoCreate(request.resource.data)
+        && request.resource.data.doctorId is string
+        && isValidId(request.resource.data.doctorId)
+        && request.resource.data.appointmentIsoDate is string
+        && request.resource.data.appointmentIsoDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && request.resource.data.timeSlot is string
+        && request.resource.data.timeSlot.matches('^\\d{2}:\\d{2}$')
+        && request.resource.data.appointmentId is string
+        && isValidId(request.resource.data.appointmentId)
+        && request.resource.data.status in ['Scheduled', 'Completed', 'Cancelled', 'No-show']
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if isValidId(slotKey) && hasRole(['Admin']);
+    }
+
+    // 9. Wards & Beds (Phase 4: enforce occupancy lock so a bed cannot be assigned to two patients)
+    function isValidWard(data) {
+      return data.wardCode is string && data.wardCode.size() >= 2 && data.wardCode.size() <= 40
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 80
+        && data.floor is string && data.floor.size() <= 40
+        && data.wardType in ['General', 'Semi-Private', 'Private', 'ICU', 'NICU', 'Emergency', 'Maternity']
+        && data.dailyChargeInr is number && data.dailyChargeInr >= 0 && data.dailyChargeInr <= 1000000
+        && data.active is bool
+        && data.updatedAt == request.time;
+    }
+
+    match /wards/{wardId} {
+      allow read: if hasRole(['Admin', 'Doctor', 'Receptionist']);
+      allow create: if isValidId(wardId)
+        && hasRole(['Admin', 'Receptionist'])
+        && isValidWard(request.resource.data)
+        && isValidDemoCreate(request.resource.data)
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt == request.time;
+      allow update: if isValidId(wardId)
+        && hasRole(['Admin', 'Receptionist'])
+        && isValidWard(request.resource.data)
+        && isValidDemoUpdate(request.resource.data, resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isValidId(wardId) && hasRole(['Admin']);
+    }
+
+    function isValidBed(data) {
+      return data.bedNumber is string && data.bedNumber.size() >= 1 && data.bedNumber.size() <= 40
+        && data.ward is string && data.ward.size() >= 2 && data.ward.size() <= 80
+        && data.wardId is string && isValidId(data.wardId)
+        && data.wardType is string && data.wardType.size() <= 40
+        && data.dailyChargeInr is number && data.dailyChargeInr >= 0 && data.dailyChargeInr <= 1000000
+        && data.status in ['Available', 'Occupied', 'Cleaning', 'Maintenance']
+        && data.currentAdmissionId is string && data.currentAdmissionId.size() <= 128
+        && data.currentPatientId is string && data.currentPatientId.size() <= 128
+        && data.currentPatientUhid is string && data.currentPatientUhid.size() <= 40
+        && data.currentPatientName is string && data.currentPatientName.size() <= 120
+        && data.active is bool
+        && (data.status != 'Occupied' || (data.currentAdmissionId.size() > 0 && data.currentPatientId.size() > 0))
+        && (data.status == 'Occupied' || (data.currentAdmissionId == '' && data.currentPatientId == ''))
+        && data.updatedAt == request.time;
+    }
+
+    match /beds/{bedId} {
+      allow read: if hasRole(['Admin', 'Doctor', 'Receptionist']);
+      allow create: if isValidId(bedId)
+        && hasRole(['Admin', 'Receptionist', 'Doctor'])
+        && isValidBed(request.resource.data)
+        && isValidDemoCreate(request.resource.data)
+        && request.resource.data.status in ['Available', 'Cleaning', 'Maintenance']
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt == request.time;
+      allow update: if isValidId(bedId)
+        && hasRole(['Admin', 'Receptionist', 'Doctor'])
+        && isValidBed(request.resource.data)
+        && isValidDemoUpdate(request.resource.data, resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt
+        && !(resource.data.status == 'Occupied' && request.resource.data.status == 'Occupied' && request.resource.data.currentPatientId != resource.data.currentPatientId)
+        && !(resource.data.status in ['Cleaning', 'Maintenance'] && request.resource.data.status == 'Occupied');
+      allow delete: if isValidId(bedId) && hasRole(['Admin']) && (resource.data.status != 'Occupied' || resource.data.isDemo == true);
+    }
+
+    function isValidInvoice(data) {
+      return data.invoiceNumber is string && data.invoiceNumber.size() >= 4 && data.invoiceNumber.size() <= 40
+        && data.invoiceIsoDate is string && data.invoiceIsoDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.patientId is string && isValidId(data.patientId)
+        && data.patientUhid is string && data.patientUhid.size() <= 40
+        && data.patientName is string && data.patientName.size() >= 2 && data.patientName.size() <= 120
+        && data.patientPhone is string && data.patientPhone.size() <= 24
+        && data.lineItems is list && data.lineItems.size() >= 1 && data.lineItems.size() <= 30
+        && data.subtotalInr is number && data.subtotalInr >= 0 && data.subtotalInr <= 100000000
+        && data.discountInr is number && data.discountInr >= 0 && data.discountInr <= data.subtotalInr
+        && data.taxableAmountInr is number && data.taxableAmountInr >= 0
+        && data.gstPercent is number && data.gstPercent >= 0 && data.gstPercent <= 28
+        && data.gstAmountInr is number && data.gstAmountInr >= 0
+        && data.totalAmountInr is number && data.totalAmountInr >= 0
+        && data.amount is number && data.amount == data.totalAmountInr
+        && data.paidAmount is number && data.paidAmount >= 0 && data.paidAmount <= data.totalAmountInr
+        && data.balanceInr is number && data.balanceInr >= 0
+        && data.paymentStatus in ['Unpaid', 'Partial', 'Paid']
+        && data.paymentMode in ['Cash', 'UPI', 'Card']
+        && data.notes is string && data.notes.size() <= 500
+        && data.updatedAt == request.time;
+    }
+
+    function isValidMedicine(data) {
+      return data.name is string && data.name.size() >= 2 && data.name.size() <= 120
+        && data.genericName is string && data.genericName.size() <= 120
+        && data.batchNumber is string && data.batchNumber.size() >= 1 && data.batchNumber.size() <= 40
+        && data.expiryIsoDate is string && data.expiryIsoDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.stockQty is int && data.stockQty >= 0 && data.stockQty <= 1000000
+        && data.reorderLevel is int && data.reorderLevel >= 0 && data.reorderLevel <= 100000
+        && data.unitPriceInr is number && data.unitPriceInr >= 0 && data.unitPriceInr <= 1000000
+        && data.manufacturer is string && data.manufacturer.size() <= 100
+        && data.active is bool
+        && data.updatedAt == request.time;
+    }
+
+    function isValidPharmacySale(data) {
+      return data.saleNumber is string && data.saleNumber.size() >= 4 && data.saleNumber.size() <= 40
+        && data.saleIsoDate is string && data.saleIsoDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.patientId is string && isValidId(data.patientId)
+        && data.patientUhid is string && data.patientUhid.size() <= 40
+        && data.patientName is string && data.patientName.size() >= 2 && data.patientName.size() <= 120
+        && data.items is list && data.items.size() >= 1 && data.items.size() <= 30
+        && data.totalAmountInr is number && data.totalAmountInr >= 0 && data.totalAmountInr <= 100000000
+        && data.paymentMode in ['Cash', 'UPI', 'Card']
+        && data.notes is string && data.notes.size() <= 400
+        && data.createdBy == request.auth.uid
+        && data.createdAt == request.time;
+    }
+
+    function isValidInventoryItem(data) {
+      return data.itemCode is string && data.itemCode.size() >= 3 && data.itemCode.size() <= 40
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 120
+        && data.category in ['Consumables', 'Equipment', 'Surgical', 'Linen & General', 'Other']
+        && data.unit is string && data.unit.size() >= 1 && data.unit.size() <= 30
+        && data.stockQty is int && data.stockQty >= 0 && data.stockQty <= 1000000
+        && data.reorderLevel is int && data.reorderLevel >= 0 && data.reorderLevel <= 100000
+        && data.unitCostInr is number && data.unitCostInr >= 0 && data.unitCostInr <= 10000000
+        && data.location is string && data.location.size() <= 80
+        && data.supplierName is string && data.supplierName.size() <= 100
+        && data.active is bool
+        && data.updatedAt == request.time;
+    }
+
+    function isValidInventoryTransaction(data) {
+      return data.itemId is string && isValidId(data.itemId)
+        && data.itemCode is string && data.itemCode.size() >= 3 && data.itemCode.size() <= 40
+        && data.itemName is string && data.itemName.size() >= 2 && data.itemName.size() <= 120
+        && data.type in ['STOCK_IN', 'STOCK_OUT']
+        && data.quantity is int && data.quantity >= 1 && data.quantity <= 1000000
+        && data.previousStock is int && data.previousStock >= 0
+        && data.newStock is int && data.newStock >= 0
+        && data.txnIsoDate is string && data.txnIsoDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.reference is string && data.reference.size() <= 160
+        && data.performedBy == request.auth.uid
+        && data.createdAt == request.time;
+    }
+
+    function isValidLabTest(data) {
+      return data.testCode is string && data.testCode.size() >= 2 && data.testCode.size() <= 40
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 120
+        && data.category is string && data.category.size() >= 2 && data.category.size() <= 60
+        && data.sampleType is string && data.sampleType.size() >= 2 && data.sampleType.size() <= 40
+        && data.normalRange is string && data.normalRange.size() <= 120
+        && data.unit is string && data.unit.size() <= 40
+        && data.priceInr is number && data.priceInr >= 0 && data.priceInr <= 1000000
+        && data.turnaroundHours is number && data.turnaroundHours >= 0 && data.turnaroundHours <= 720
+        && data.active is bool
+        && data.updatedAt == request.time;
+    }
+
+    function isValidLabOrder(data) {
+      return data.orderNumber is string && data.orderNumber.size() >= 4 && data.orderNumber.size() <= 40
+        && data.orderIsoDate is string && data.orderIsoDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.patientId is string && isValidId(data.patientId)
+        && data.patientUhid is string && data.patientUhid.size() <= 40
+        && data.patientName is string && data.patientName.size() >= 2 && data.patientName.size() <= 120
+        && data.patientAge is number && data.patientAge >= 0 && data.patientAge <= 150
+        && data.patientGender is string && data.patientGender.size() <= 20
+        && data.doctorName is string && data.doctorName.size() <= 120
+        && data.testId is string && isValidId(data.testId)
+        && data.testCode is string && data.testCode.size() >= 2 && data.testCode.size() <= 40
+        && data.testName is string && data.testName.size() >= 2 && data.testName.size() <= 120
+        && data.sampleType is string && data.sampleType.size() <= 40
+        && data.normalRange is string && data.normalRange.size() <= 120
+        && data.unit is string && data.unit.size() <= 40
+        && data.priceInr is number && data.priceInr >= 0
+        && data.status in ['Ordered', 'Sample collected', 'Completed']
+        && data.sampleCollectedIsoDate is string && data.sampleCollectedIsoDate.size() <= 10
+        && data.completedIsoDate is string && data.completedIsoDate.size() <= 10
+        && data.resultValue is string && data.resultValue.size() <= 300
+        && data.resultFlag in ['Pending', 'Normal', 'Abnormal', 'Critical']
+        && data.remarks is string && data.remarks.size() <= 500
+        && data.verifiedByName is string && data.verifiedByName.size() <= 120
+        && data.updatedAt == request.time;
+    }
+
+    // 9B. Phase 3 Atomic Sequence Counters
+    match /system/phase3Counters {
+      allow get: if hasRole(['Admin', 'Accountant', 'Receptionist', 'Pharmacist', 'Lab Technician', 'Doctor']);
+      allow list, delete: if false;
+      allow create, update: if hasRole(['Admin', 'Accountant', 'Receptionist', 'Pharmacist', 'Lab Technician', 'Doctor'])
+        && request.resource.data.keys().hasAll(['nextInvoiceSeq', 'nextSaleSeq', 'nextLabOrderSeq', 'nextInventoryItemSeq', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['nextInvoiceSeq', 'nextSaleSeq', 'nextLabOrderSeq', 'nextInventoryItemSeq', 'updatedAt'])
+        && request.resource.data.nextInvoiceSeq is int && request.resource.data.nextInvoiceSeq >= 0
+        && request.resource.data.nextSaleSeq is int && request.resource.data.nextSaleSeq >= 0
+        && request.resource.data.nextLabOrderSeq is int && request.resource.data.nextLabOrderSeq >= 0
+        && request.resource.data.nextInventoryItemSeq is int && request.resource.data.nextInventoryItemSeq >= 0
+        && request.resource.data.updatedAt == request.time;
+    }
+
+    // 10. Invoices (Billing & Revenue)
+    match /invoices/{invoiceId} {
+      allow read: if hasRole(['Admin', 'Accountant', 'Receptionist']);
+      allow create: if isValidId(invoiceId)
+        && hasRole(['Admin', 'Accountant', 'Receptionist'])
+        && isValidInvoice(request.resource.data)
+        && isValidDemoCreate(request.resource.data)
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt == request.time;
+      allow update: if isValidId(invoiceId)
+        && hasRole(['Admin', 'Accountant'])
+        && isValidInvoice(request.resource.data)
+        && isValidDemoUpdate(request.resource.data, resource.data)
+        && request.resource.data.invoiceNumber == resource.data.invoiceNumber
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isValidId(invoiceId) && hasRole(['Admin']);
+    }
+
+    // 11. Pharmacy Medicines & Dispensing Sales
+    match /medicines/{medicineId} {
+      allow read: if hasRole(['Admin', 'Pharmacist', 'Doctor']);
+      allow create: if isValidId(medicineId)
+        && hasRole(['Admin', 'Pharmacist'])
+        && isValidMedicine(request.resource.data)
+        && isValidDemoCreate(request.resource.data)
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt == request.time;
+      allow update: if isValidId(medicineId)
+        && hasRole(['Admin', 'Pharmacist'])
+        && isValidMedicine(request.resource.data)
+        && isValidDemoUpdate(request.resource.data, resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isValidId(medicineId) && hasRole(['Admin']);
+    }
+
+    match /pharmacySales/{saleId} {
+      allow read: if hasRole(['Admin', 'Pharmacist']);
+      allow create: if isValidId(saleId)
+        && hasRole(['Admin', 'Pharmacist'])
+        && isValidPharmacySale(request.resource.data)
+        && isValidDemoCreate(request.resource.data);
+      allow update: if false;
+      allow delete: if isValidId(saleId) && hasRole(['Admin']);
+    }
+
+    // 12. General Hospital Inventory & Stock Ledger
+    match /inventoryItems/{itemId} {
+      allow read: if hasRole(['Admin', 'Pharmacist', 'Lab Technician']);
+      allow create: if isValidId(itemId)
+        && hasRole(['Admin', 'Pharmacist', 'Lab Technician'])
+        && isValidInventoryItem(request.resource.data)
+        && isValidDemoCreate(request.resource.data)
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt == request.time;
+      allow update: if isValidId(itemId)
+        && hasRole(['Admin', 'Pharmacist', 'Lab Technician'])
+        && isValidInventoryItem(request.resource.data)
+        && isValidDemoUpdate(request.resource.data, resource.data)
+        && request.resource.data.itemCode == resource.data.itemCode
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isValidId(itemId) && hasRole(['Admin']);
+    }
+
+    match /inventoryTransactions/{txnId} {
+      allow read: if hasRole(['Admin', 'Pharmacist', 'Lab Technician']);
+      allow create: if isValidId(txnId)
+        && hasRole(['Admin', 'Pharmacist', 'Lab Technician'])
+        && isValidInventoryTransaction(request.resource.data)
+        && isValidDemoCreate(request.resource.data);
+      allow update: if false;
+      allow delete: if isValidId(txnId) && hasRole(['Admin']) && resource.data.isDemo == true;
+    }
+
+    // 13. Laboratory Test Master & Orders
+    match /labTests/{testId} {
+      allow read: if hasRole(['Admin', 'Lab Technician', 'Doctor']);
+      allow create: if isValidId(testId)
+        && hasRole(['Admin', 'Lab Technician'])
+        && isValidLabTest(request.resource.data)
+        && isValidDemoCreate(request.resource.data)
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt == request.time;
+      allow update: if isValidId(testId)
+        && hasRole(['Admin', 'Lab Technician'])
+        && isValidLabTest(request.resource.data)
+        && isValidDemoUpdate(request.resource.data, resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isValidId(testId) && hasRole(['Admin']);
+    }
+
+    match /labOrders/{orderId} {
+      allow read: if hasRole(['Admin', 'Lab Technician', 'Doctor']);
+      allow create: if isValidId(orderId)
+        && hasRole(['Admin', 'Lab Technician', 'Doctor'])
+        && isValidLabOrder(request.resource.data)
+        && isValidDemoCreate(request.resource.data)
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt == request.time;
+      allow update: if isValidId(orderId)
+        && hasRole(['Admin', 'Lab Technician'])
+        && isValidLabOrder(request.resource.data)
+        && isValidDemoUpdate(request.resource.data, resource.data)
+        && request.resource.data.orderNumber == resource.data.orderNumber
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isValidId(orderId) && hasRole(['Admin']);
+    }
+
+    // ---------- PHASE 4: ADMISSIONS, DISCHARGE, EMERGENCY, OT, AMBULANCE ----------
+
+    function isValidAdmission(data) {
+      return data.admissionNumber is string && data.admissionNumber.size() >= 4 && data.admissionNumber.size() <= 40
+        && data.patientId is string && isValidId(data.patientId)
+        && data.patientUhid is string && data.patientUhid.size() <= 40
+        && data.patientName is string && data.patientName.size() >= 2 && data.patientName.size() <= 120
+        && data.patientAge is number && data.patientAge >= 0 && data.patientAge <= 150
+        && data.patientGender is string && data.patientGender.size() <= 20
+        && data.patientPhone is string && data.patientPhone.size() <= 24
+        && data.doctorId is string && isValidId(data.doctorId)
+        && data.doctorName is string && data.doctorName.size() >= 2 && data.doctorName.size() <= 120
+        && data.doctorDepartment is string && data.doctorDepartment.size() <= 80
+        && data.wardId is string && isValidId(data.wardId)
+        && data.wardName is string && data.wardName.size() >= 2 && data.wardName.size() <= 80
+        && data.bedId is string && isValidId(data.bedId)
+        && data.bedNumber is string && data.bedNumber.size() >= 1 && data.bedNumber.size() <= 40
+        && data.admissionIsoDate is string && data.admissionIsoDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.admissionTime is string && data.admissionTime.size() <= 10
+        && data.admissionReason is string && data.admissionReason.size() <= 300
+        && data.diagnosis is string && data.diagnosis.size() <= 300
+        && data.status in ['Admitted', 'Discharged']
+        && data.bedHistory is list && data.bedHistory.size() <= 30
+        && data.dischargeIsoDate is string && data.dischargeIsoDate.size() <= 10
+        && data.dischargeTime is string && data.dischargeTime.size() <= 10
+        && data.dischargeCondition is string && data.dischargeCondition.size() <= 40
+        && data.clinicalSummary is string && data.clinicalSummary.size() <= 3000
+        && data.treatmentGiven is string && data.treatmentGiven.size() <= 2000
+        && data.medicationsOnDischarge is string && data.medicationsOnDischarge.size() <= 1500
+        && data.followUpInstructions is string && data.followUpInstructions.size() <= 1000
+        && data.dischargedByUid is string && data.dischargedByUid.size() <= 128
+        && data.dischargedByName is string && data.dischargedByName.size() <= 120
+        && data.updatedAt == request.time;
+    }
+
+    function isValidEmergencyCase(data) {
+      return data.emergencyNumber is string && data.emergencyNumber.size() >= 4 && data.emergencyNumber.size() <= 40
+        && data.arrivalIsoDate is string && data.arrivalIsoDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.arrivalTime is string && data.arrivalTime.size() <= 10
+        && data.patientId is string && data.patientId.size() <= 128
+        && data.patientUhid is string && data.patientUhid.size() <= 40
+        && data.patientName is string && data.patientName.size() >= 2 && data.patientName.size() <= 120
+        && data.patientAge is number && data.patientAge >= 0 && data.patientAge <= 150
+        && data.patientGender is string && data.patientGender.size() <= 20
+        && data.patientPhone is string && data.patientPhone.size() <= 24
+        && data.triageLevel in ['Red', 'Yellow', 'Green']
+        && data.chiefComplaint is string && data.chiefComplaint.size() >= 2 && data.chiefComplaint.size() <= 400
+        && data.vitalsSummary is string && data.vitalsSummary.size() <= 200
+        && data.assignedDoctorName is string && data.assignedDoctorName.size() <= 120
+        && data.status in ['Waiting', 'In Treatment', 'Admitted', 'Discharged', 'Referred']
+        && data.notes is string && data.notes.size() <= 500
+        && data.updatedAt == request.time;
+    }
+
+    function isValidOTRoom(data) {
+      return data.roomCode is string && data.roomCode.size() >= 2 && data.roomCode.size() <= 40
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 80
+        && data.floor is string && data.floor.size() <= 40
+        && data.otType is string && data.otType.size() >= 2 && data.otType.size() <= 60
+        && data.status in ['Available', 'In Use', 'Cleaning', 'Maintenance']
+        && data.active is bool
+        && data.updatedAt == request.time;
+    }
+
+    function isValidSurgeryBooking(data) {
+      return data.bookingNumber is string && data.bookingNumber.size() >= 4 && data.bookingNumber.size() <= 40
+        && data.patientId is string && isValidId(data.patientId)
+        && data.patientUhid is string && data.patientUhid.size() <= 40
+        && data.patientName is string && data.patientName.size() >= 2 && data.patientName.size() <= 120
+        && data.surgeonId is string && isValidId(data.surgeonId)
+        && data.surgeonName is string && data.surgeonName.size() >= 2 && data.surgeonName.size() <= 120
+        && data.surgeonDepartment is string && data.surgeonDepartment.size() <= 80
+        && data.anesthetistName is string && data.anesthetistName.size() <= 120
+        && data.otRoomId is string && isValidId(data.otRoomId)
+        && data.otRoomCode is string && data.otRoomCode.size() <= 40
+        && data.otRoomName is string && data.otRoomName.size() >= 2 && data.otRoomName.size() <= 80
+        && data.procedureName is string && data.procedureName.size() >= 2 && data.procedureName.size() <= 200
+        && data.scheduledIsoDate is string && data.scheduledIsoDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.startTime is string && data.startTime.matches('^\\d{2}:\\d{2}$')
+        && data.endTime is string && data.endTime.matches('^\\d{2}:\\d{2}$')
+        && data.durationMinutes is number && data.durationMinutes >= 15 && data.durationMinutes <= 720
+        && data.status in ['Scheduled', 'In Progress', 'Completed', 'Cancelled']
+        && data.preOpNotes is string && data.preOpNotes.size() <= 600
+        && data.postOpNotes is string && data.postOpNotes.size() <= 1000
+        && data.updatedAt == request.time;
+    }
+
+    function isValidAmbulanceVehicle(data) {
+      return data.vehicleNumber is string && data.vehicleNumber.size() >= 3 && data.vehicleNumber.size() <= 40
+        && data.vehicleType is string && data.vehicleType.size() >= 2 && data.vehicleType.size() <= 60
+        && data.driverName is string && data.driverName.size() >= 2 && data.driverName.size() <= 100
+        && data.driverPhone is string && data.driverPhone.size() >= 6 && data.driverPhone.size() <= 24
+        && data.status in ['Available', 'On Trip', 'Maintenance']
+        && data.currentTripId is string && data.currentTripId.size() <= 128
+        && data.active is bool
+        && data.updatedAt == request.time;
+    }
+
+    function isValidAmbulanceTrip(data) {
+      return data.tripNumber is string && data.tripNumber.size() >= 4 && data.tripNumber.size() <= 40
+        && data.ambulanceId is string && isValidId(data.ambulanceId)
+        && data.vehicleNumber is string && data.vehicleNumber.size() >= 3 && data.vehicleNumber.size() <= 40
+        && data.driverName is string && data.driverName.size() >= 2 && data.driverName.size() <= 100
+        && data.driverPhone is string && data.driverPhone.size() <= 24
+        && data.patientId is string && data.patientId.size() <= 128
+        && data.patientUhid is string && data.patientUhid.size() <= 40
+        && data.patientName is string && data.patientName.size() >= 2 && data.patientName.size() <= 120
+        && data.callerPhone is string && data.callerPhone.size() <= 24
+        && data.pickupLocation is string && data.pickupLocation.size() >= 2 && data.pickupLocation.size() <= 200
+        && data.dropLocation is string && data.dropLocation.size() >= 2 && data.dropLocation.size() <= 200
+        && data.emergencyNotes is string && data.emergencyNotes.size() <= 400
+        && data.tripIsoDate is string && data.tripIsoDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.requestedTime is string && data.requestedTime.size() <= 10
+        && data.dispatchedTime is string && data.dispatchedTime.size() <= 10
+        && data.completedTime is string && data.completedTime.size() <= 10
+        && data.distanceKm is number && data.distanceKm >= 0 && data.distanceKm <= 10000
+        && data.fareInr is number && data.fareInr >= 0 && data.fareInr <= 1000000
+        && data.status in ['Requested', 'Dispatched', 'Completed', 'Cancelled']
+        && data.updatedAt == request.time;
+    }
+
+    // 14. Phase 4 Atomic Sequence Counters
+    match /system/phase4Counters {
+      allow get: if hasRole(['Admin', 'Doctor', 'Receptionist']);
+      allow list, delete: if false;
+      allow create, update: if hasRole(['Admin', 'Doctor', 'Receptionist'])
+        && request.resource.data.keys().hasAll(['nextAdmissionSeq', 'nextEmergencySeq', 'nextSurgerySeq', 'nextTripSeq', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['nextAdmissionSeq', 'nextEmergencySeq', 'nextSurgerySeq', 'nextTripSeq', 'updatedAt'])
+        && request.resource.data.nextAdmissionSeq is int && request.resource.data.nextAdmissionSeq >= 0
+        && request.resource.data.nextEmergencySeq is int && request.resource.data.nextEmergencySeq >= 0
+        && request.resource.data.nextSurgerySeq is int && request.resource.data.nextSurgerySeq >= 0
+        && request.resource.data.nextTripSeq is int && request.resource.data.nextTripSeq >= 0
+        && request.resource.data.updatedAt == request.time;
+    }
+
+    // 15. IPD Admissions & Discharge Summaries
+    match /admissions/{admissionId} {
+      allow read: if hasRole(['Admin', 'Doctor', 'Receptionist']);
+      allow create: if isValidId(admissionId)
+        && hasRole(['Admin', 'Doctor', 'Receptionist'])
+        && isValidAdmission(request.resource.data)
+        && isValidDemoCreate(request.resource.data)
+        && request.resource.data.status == 'Admitted'
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt == request.time;
+      allow update: if isValidId(admissionId)
+        && hasRole(['Admin', 'Doctor', 'Receptionist'])
+        && isValidAdmission(request.resource.data)
+        && isValidDemoUpdate(request.resource.data, resource.data)
+        && request.resource.data.admissionNumber == resource.data.admissionNumber
+        && request.resource.data.patientId == resource.data.patientId
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isValidId(admissionId) && hasRole(['Admin']);
+    }
+
+    // 16. Emergency & Triage Queue
+    match /emergencies/{emergencyId} {
+      allow read: if hasRole(['Admin', 'Doctor', 'Receptionist']);
+      allow create: if isValidId(emergencyId)
+        && hasRole(['Admin', 'Doctor', 'Receptionist'])
+        && isValidEmergencyCase(request.resource.data)
+        && isValidDemoCreate(request.resource.data)
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt == request.time;
+      allow update: if isValidId(emergencyId)
+        && hasRole(['Admin', 'Doctor', 'Receptionist'])
+        && isValidEmergencyCase(request.resource.data)
+        && isValidDemoUpdate(request.resource.data, resource.data)
+        && request.resource.data.emergencyNumber == resource.data.emergencyNumber
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isValidId(emergencyId) && hasRole(['Admin']);
+    }
+
+    // 17. Operation Theatre Rooms, Bookings & Atomic Day Locks
+    match /otRooms/{roomId} {
+      allow read: if hasRole(['Admin', 'Doctor']);
+      allow create: if isValidId(roomId)
+        && hasRole(['Admin', 'Doctor'])
+        && isValidOTRoom(request.resource.data)
+        && isValidDemoCreate(request.resource.data)
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt == request.time;
+      allow update: if isValidId(roomId)
+        && hasRole(['Admin', 'Doctor'])
+        && isValidOTRoom(request.resource.data)
+        && isValidDemoUpdate(request.resource.data, resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isValidId(roomId) && hasRole(['Admin']);
+    }
+
+    match /surgeries/{surgeryId} {
+      allow read: if hasRole(['Admin', 'Doctor']);
+      allow create: if isValidId(surgeryId)
+        && hasRole(['Admin', 'Doctor'])
+        && isValidSurgeryBooking(request.resource.data)
+        && isValidDemoCreate(request.resource.data)
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt == request.time;
+      allow update: if isValidId(surgeryId)
+        && hasRole(['Admin', 'Doctor'])
+        && isValidSurgeryBooking(request.resource.data)
+        && isValidDemoUpdate(request.resource.data, resource.data)
+        && request.resource.data.bookingNumber == resource.data.bookingNumber
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isValidId(surgeryId) && hasRole(['Admin']);
+    }
+
+    match /otDaySchedules/{scheduleId} {
+      allow read: if hasRole(['Admin', 'Doctor']);
+      allow create, update: if isValidId(scheduleId)
+        && hasRole(['Admin', 'Doctor'])
+        && isValidDemoCreate(request.resource.data)
+        && request.resource.data.otRoomId is string
+        && isValidId(request.resource.data.otRoomId)
+        && request.resource.data.scheduledIsoDate is string
+        && request.resource.data.scheduledIsoDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && request.resource.data.slots is list
+        && request.resource.data.slots.size() <= 40
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if isValidId(scheduleId) && hasRole(['Admin']);
+    }
+
+    // 18. Ambulance Fleet & Trip Dispatch Logs
+    match /ambulances/{ambulanceId} {
+      allow read: if hasRole(['Admin', 'Receptionist']);
+      allow create: if isValidId(ambulanceId)
+        && hasRole(['Admin', 'Receptionist'])
+        && isValidAmbulanceVehicle(request.resource.data)
+        && isValidDemoCreate(request.resource.data)
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt == request.time;
+      allow update: if isValidId(ambulanceId)
+        && hasRole(['Admin', 'Receptionist'])
+        && isValidAmbulanceVehicle(request.resource.data)
+        && isValidDemoUpdate(request.resource.data, resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isValidId(ambulanceId) && hasRole(['Admin']);
+    }
+
+    match /ambulanceTrips/{tripId} {
+      allow read: if hasRole(['Admin', 'Receptionist']);
+      allow create: if isValidId(tripId)
+        && hasRole(['Admin', 'Receptionist'])
+        && isValidAmbulanceTrip(request.resource.data)
+        && isValidDemoCreate(request.resource.data)
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt == request.time;
+      allow update: if isValidId(tripId)
+        && hasRole(['Admin', 'Receptionist'])
+        && isValidAmbulanceTrip(request.resource.data)
+        && isValidDemoUpdate(request.resource.data, resource.data)
+        && request.resource.data.tripNumber == resource.data.tripNumber
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isValidId(tripId) && hasRole(['Admin']);
+    }
+
+    // ---------- PHASE 5: STAFF HR, INSURANCE/TPA, BLOOD BANK, RADIOLOGY, PATIENT FEEDBACK ----------
+
+    function isValidStaffRecord(data) {
+      return data.staffCode is string && data.staffCode.size() >= 3 && data.staffCode.size() <= 40
+        && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120
+        && data.department is string && data.department.size() >= 2 && data.department.size() <= 80
+        && data.designation is string && data.designation.size() >= 2 && data.designation.size() <= 100
+        && data.phone is string && data.phone.size() >= 6 && data.phone.size() <= 24
+        && data.email is string && data.email.size() <= 120
+        && data.joiningIsoDate is string && data.joiningIsoDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.monthlySalaryInr is number && data.monthlySalaryInr >= 0 && data.monthlySalaryInr <= 10000000
+        && data.active is bool
+        && data.updatedAt == request.time;
+    }
+
+    function isValidStaffShift(data) {
+      return data.staffId is string && isValidId(data.staffId)
+        && data.staffCode is string && data.staffCode.size() >= 3 && data.staffCode.size() <= 40
+        && data.staffName is string && data.staffName.size() >= 2 && data.staffName.size() <= 120
+        && data.department is string && data.department.size() >= 2 && data.department.size() <= 80
+        && data.shiftIsoDate is string && data.shiftIsoDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.shiftName in ['Morning', 'Evening', 'Night', 'General']
+        && data.startTime is string && data.startTime.matches('^\\d{2}:\\d{2}$')
+        && data.endTime is string && data.endTime.matches('^\\d{2}:\\d{2}$')
+        && data.notes is string && data.notes.size() <= 300
+        && data.updatedAt == request.time;
+    }
+
+    function isValidStaffAttendance(data) {
+      return data.staffId is string && isValidId(data.staffId)
+        && data.staffCode is string && data.staffCode.size() >= 3 && data.staffCode.size() <= 40
+        && data.staffName is string && data.staffName.size() >= 2 && data.staffName.size() <= 120
+        && data.department is string && data.department.size() >= 2 && data.department.size() <= 80
+        && data.attendanceIsoDate is string && data.attendanceIsoDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.status in ['Present', 'Absent', 'Half-Day', 'On Leave']
+        && data.checkInTime is string && data.checkInTime.size() <= 10
+        && data.checkOutTime is string && data.checkOutTime.size() <= 10
+        && data.remarks is string && data.remarks.size() <= 300
+        && data.updatedAt == request.time;
+    }
+
+    function isValidStaffLeaveRequest(data) {
+      return data.staffId is string && isValidId(data.staffId)
+        && data.staffCode is string && data.staffCode.size() >= 3 && data.staffCode.size() <= 40
+        && data.staffName is string && data.staffName.size() >= 2 && data.staffName.size() <= 120
+        && data.department is string && data.department.size() >= 2 && data.department.size() <= 80
+        && data.leaveType in ['Casual', 'Sick', 'Earned', 'Emergency', 'Unpaid']
+        && data.fromIsoDate is string && data.fromIsoDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.toIsoDate is string && data.toIsoDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.daysCount is number && data.daysCount >= 1 && data.daysCount <= 365
+        && data.reason is string && data.reason.size() >= 2 && data.reason.size() <= 400
+        && data.status in ['Pending', 'Approved', 'Rejected']
+        && data.reviewedByUid is string && data.reviewedByUid.size() <= 128
+        && data.reviewedByName is string && data.reviewedByName.size() <= 120
+        && data.reviewNotes is string && data.reviewNotes.size() <= 300
+        && data.updatedAt == request.time;
+    }
+
+    function isValidInsuranceCompany(data) {
+      return data.companyCode is string && data.companyCode.size() >= 2 && data.companyCode.size() <= 40
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 140
+        && data.companyType in ['Insurance', 'TPA', 'Govt Scheme']
+        && data.tpaName is string && data.tpaName.size() <= 120
+        && data.contactPerson is string && data.contactPerson.size() <= 100
+        && data.phone is string && data.phone.size() <= 24
+        && data.email is string && data.email.size() <= 120
+        && data.active is bool
+        && data.updatedAt == request.time;
+    }
+
+    function isValidPatientPolicy(data) {
+      return data.policyNumber is string && data.policyNumber.size() >= 3 && data.policyNumber.size() <= 60
+        && data.patientId is string && isValidId(data.patientId)
+        && data.patientUhid is string && data.patientUhid.size() <= 40
+        && data.patientName is string && data.patientName.size() >= 2 && data.patientName.size() <= 120
+        && data.companyId is string && isValidId(data.companyId)
+        && data.companyName is string && data.companyName.size() >= 2 && data.companyName.size() <= 140
+        && data.tpaName is string && data.tpaName.size() <= 120
+        && data.sumInsuredInr is number && data.sumInsuredInr >= 0 && data.sumInsuredInr <= 1000000000
+        && data.validFromIsoDate is string && data.validFromIsoDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.validToIsoDate is string && data.validToIsoDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.status in ['Active', 'Expired', 'Suspended']
+        && data.notes is string && data.notes.size() <= 400
+        && data.updatedAt == request.time;
+    }
+
+    function isValidInsuranceClaim(data) {
+      return data.claimNumber is string && data.claimNumber.size() >= 4 && data.claimNumber.size() <= 40
+        && data.claimIsoDate is string && data.claimIsoDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.patientId is string && isValidId(data.patientId)
+        && data.patientUhid is string && data.patientUhid.size() <= 40
+        && data.patientName is string && data.patientName.size() >= 2 && data.patientName.size() <= 120
+        && data.policyId is string && isValidId(data.policyId)
+        && data.policyNumber is string && data.policyNumber.size() >= 3 && data.policyNumber.size() <= 60
+        && data.companyId is string && isValidId(data.companyId)
+        && data.companyName is string && data.companyName.size() >= 2 && data.companyName.size() <= 140
+        && data.invoiceNumber is string && data.invoiceNumber.size() <= 40
+        && data.diagnosisOrSummary is string && data.diagnosisOrSummary.size() <= 300
+        && data.claimAmountInr is number && data.claimAmountInr >= 0 && data.claimAmountInr <= 1000000000
+        && data.approvedAmountInr is number && data.approvedAmountInr >= 0 && data.approvedAmountInr <= data.claimAmountInr
+        && data.settledAmountInr is number && data.settledAmountInr >= 0 && data.settledAmountInr <= data.claimAmountInr
+        && data.status in ['Submitted', 'Approved', 'Rejected', 'Settled']
+        && data.remarks is string && data.remarks.size() <= 400
+        && data.updatedAt == request.time;
+    }
+
+    function isValidBloodUnit(data) {
+      return data.unitNumber is string && data.unitNumber.size() >= 4 && data.unitNumber.size() <= 40
+        && data.bagNumber is string && data.bagNumber.size() >= 2 && data.bagNumber.size() <= 40
+        && data.bloodGroup in ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-']
+        && data.componentType in ['Whole Blood', 'PRBC', 'FFP', 'Platelets']
+        && data.volumeMl is number && data.volumeMl >= 50 && data.volumeMl <= 1000
+        && data.donorName is string && data.donorName.size() <= 120
+        && data.donorPhone is string && data.donorPhone.size() <= 24
+        && data.collectionIsoDate is string && data.collectionIsoDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.expiryIsoDate is string && data.expiryIsoDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.status in ['Available', 'Issued', 'Expired', 'Quarantined']
+        && data.issuedToPatientId is string && data.issuedToPatientId.size() <= 128
+        && data.issuedToPatientUhid is string && data.issuedToPatientUhid.size() <= 40
+        && data.issuedToPatientName is string && data.issuedToPatientName.size() <= 120
+        && data.issuedIsoDate is string && data.issuedIsoDate.size() <= 10
+        && data.issuedNotes is string && data.issuedNotes.size() <= 300
+        && data.updatedAt == request.time;
+    }
+
+    function isValidBloodIssueLog(data) {
+      return data.unitId is string && isValidId(data.unitId)
+        && data.unitNumber is string && data.unitNumber.size() >= 4 && data.unitNumber.size() <= 40
+        && data.bagNumber is string && data.bagNumber.size() >= 2 && data.bagNumber.size() <= 40
+        && data.bloodGroup in ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-']
+        && data.componentType is string && data.componentType.size() <= 40
+        && data.patientId is string && isValidId(data.patientId)
+        && data.patientUhid is string && data.patientUhid.size() <= 40
+        && data.patientName is string && data.patientName.size() >= 2 && data.patientName.size() <= 120
+        && data.doctorName is string && data.doctorName.size() <= 120
+        && data.issueIsoDate is string && data.issueIsoDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.crossMatchRef is string && data.crossMatchRef.size() <= 60
+        && data.notes is string && data.notes.size() <= 300
+        && data.issuedByUid == request.auth.uid
+        && data.issuedByName is string && data.issuedByName.size() <= 120
+        && data.createdAt == request.time;
+    }
+
+    function isValidRadiologyOrder(data) {
+      return data.orderNumber is string && data.orderNumber.size() >= 4 && data.orderNumber.size() <= 40
+        && data.orderIsoDate is string && data.orderIsoDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.patientId is string && isValidId(data.patientId)
+        && data.patientUhid is string && data.patientUhid.size() <= 40
+        && data.patientName is string && data.patientName.size() >= 2 && data.patientName.size() <= 120
+        && data.patientAge is number && data.patientAge >= 0 && data.patientAge <= 150
+        && data.patientGender is string && data.patientGender.size() <= 20
+        && data.doctorName is string && data.doctorName.size() <= 120
+        && data.modality in ['X-Ray', 'CT', 'MRI', 'USG']
+        && data.studyName is string && data.studyName.size() >= 2 && data.studyName.size() <= 140
+        && data.clinicalIndication is string && data.clinicalIndication.size() <= 300
+        && data.priority in ['Routine', 'Urgent', 'STAT']
+        && data.status in ['Ordered', 'In Progress', 'Completed', 'Cancelled']
+        && data.performedIsoDate is string && data.performedIsoDate.size() <= 10
+        && data.completedIsoDate is string && data.completedIsoDate.size() <= 10
+        && data.findingsText is string && data.findingsText.size() <= 3000
+        && data.impressionText is string && data.impressionText.size() <= 1500
+        && data.radiologistName is string && data.radiologistName.size() <= 120
+        && data.priceInr is number && data.priceInr >= 0 && data.priceInr <= 1000000
+        && data.updatedAt == request.time;
+    }
+
+    function isValidPatientFeedback(data) {
+      return data.patientId is string && isValidId(data.patientId)
+        && data.patientUhid is string && data.patientUhid.size() <= 40
+        && data.patientName is string && data.patientName.size() >= 2 && data.patientName.size() <= 120
+        && data.appointmentId is string && data.appointmentId.size() <= 128
+        && data.appointmentNumber is string && data.appointmentNumber.size() <= 40
+        && data.doctorName is string && data.doctorName.size() <= 120
+        && data.visitIsoDate is string && data.visitIsoDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.rating is number && data.rating >= 1 && data.rating <= 5
+        && data.comment is string && data.comment.size() <= 600
+        && data.submittedByUid is string && data.submittedByUid.size() <= 128
+        && data.submittedByUsername is string && data.submittedByUsername.size() <= 64
+        && data.updatedAt == request.time;
+    }
+
+    // 19. Phase 5 Atomic Sequence Counters
+    match /system/phase5Counters {
+      allow get: if hasRole(['Admin', 'Accountant', 'Receptionist', 'Doctor', 'Lab Technician']);
+      allow list, delete: if false;
+      allow create, update: if hasRole(['Admin', 'Accountant', 'Receptionist', 'Doctor', 'Lab Technician'])
+        && request.resource.data.keys().hasAll(['nextStaffSeq', 'nextClaimSeq', 'nextBloodUnitSeq', 'nextRadiologySeq', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['nextStaffSeq', 'nextClaimSeq', 'nextBloodUnitSeq', 'nextRadiologySeq', 'updatedAt'])
+        && request.resource.data.nextStaffSeq is int && request.resource.data.nextStaffSeq >= 0
+        && request.resource.data.nextClaimSeq is int && request.resource.data.nextClaimSeq >= 0
+        && request.resource.data.nextBloodUnitSeq is int && request.resource.data.nextBloodUnitSeq >= 0
+        && request.resource.data.nextRadiologySeq is int && request.resource.data.nextRadiologySeq >= 0
+        && request.resource.data.updatedAt == request.time;
+    }
+
+    // 20. Staff & HR (Directory, Shifts, Daily Attendance, Leave Requests)
+    match /staffRecords/{staffId} {
+      allow read: if hasRole(['Admin', 'Accountant']);
+      allow create: if isValidId(staffId)
+        && hasRole(['Admin', 'Accountant'])
+        && isValidStaffRecord(request.resource.data)
+        && isValidDemoCreate(request.resource.data)
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt == request.time;
+      allow update: if isValidId(staffId)
+        && hasRole(['Admin', 'Accountant'])
+        && isValidStaffRecord(request.resource.data)
+        && isValidDemoUpdate(request.resource.data, resource.data)
+        && request.resource.data.staffCode == resource.data.staffCode
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isValidId(staffId) && hasRole(['Admin']);
+    }
+
+    match /staffShifts/{shiftId} {
+      allow read: if hasRole(['Admin', 'Accountant']);
+      allow create: if isValidId(shiftId)
+        && hasRole(['Admin', 'Accountant'])
+        && isValidStaffShift(request.resource.data)
+        && isValidDemoCreate(request.resource.data)
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt == request.time;
+      allow update: if isValidId(shiftId)
+        && hasRole(['Admin', 'Accountant'])
+        && isValidStaffShift(request.resource.data)
+        && isValidDemoUpdate(request.resource.data, resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isValidId(shiftId) && hasRole(['Admin']);
+    }
+
+    match /staffAttendance/{attendanceId} {
+      allow read: if hasRole(['Admin', 'Accountant']);
+      allow create: if isValidId(attendanceId)
+        && hasRole(['Admin', 'Accountant'])
+        && isValidStaffAttendance(request.resource.data)
+        && isValidDemoCreate(request.resource.data)
+        && request.resource.data.markedBy == request.auth.uid
+        && request.resource.data.createdAt == request.time;
+      allow update: if isValidId(attendanceId)
+        && hasRole(['Admin', 'Accountant'])
+        && isValidStaffAttendance(request.resource.data)
+        && isValidDemoUpdate(request.resource.data, resource.data)
+        && request.resource.data.staffId == resource.data.staffId
+        && request.resource.data.attendanceIsoDate == resource.data.attendanceIsoDate
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isValidId(attendanceId) && hasRole(['Admin']);
+    }
+
+    match /staffLeaveRequests/{leaveId} {
+      allow read: if hasRole(['Admin', 'Accountant']);
+      allow create: if isValidId(leaveId)
+        && hasRole(['Admin', 'Accountant'])
+        && isValidStaffLeaveRequest(request.resource.data)
+        && isValidDemoCreate(request.resource.data)
+        && request.resource.data.status == 'Pending'
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt == request.time;
+      allow update: if isValidId(leaveId)
+        && hasRole(['Admin', 'Accountant'])
+        && isValidStaffLeaveRequest(request.resource.data)
+        && isValidDemoUpdate(request.resource.data, resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isValidId(leaveId) && hasRole(['Admin']);
+    }
+
+    // 21. Insurance & TPA (Companies, Patient Policies, Claims)
+    match /insuranceCompanies/{companyId} {
+      allow read: if hasRole(['Admin', 'Accountant', 'Receptionist']);
+      allow create: if isValidId(companyId)
+        && hasRole(['Admin', 'Accountant', 'Receptionist'])
+        && isValidInsuranceCompany(request.resource.data)
+        && isValidDemoCreate(request.resource.data)
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt == request.time;
+      allow update: if isValidId(companyId)
+        && hasRole(['Admin', 'Accountant', 'Receptionist'])
+        && isValidInsuranceCompany(request.resource.data)
+        && isValidDemoUpdate(request.resource.data, resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isValidId(companyId) && hasRole(['Admin']);
+    }
+
+    match /patientPolicies/{policyId} {
+      allow read: if hasRole(['Admin', 'Accountant', 'Receptionist']);
+      allow create: if isValidId(policyId)
+        && hasRole(['Admin', 'Accountant', 'Receptionist'])
+        && isValidPatientPolicy(request.resource.data)
+        && isValidDemoCreate(request.resource.data)
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt == request.time;
+      allow update: if isValidId(policyId)
+        && hasRole(['Admin', 'Accountant', 'Receptionist'])
+        && isValidPatientPolicy(request.resource.data)
+        && isValidDemoUpdate(request.resource.data, resource.data)
+        && request.resource.data.patientId == resource.data.patientId
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isValidId(policyId) && hasRole(['Admin']);
+    }
+
+    match /insuranceClaims/{claimId} {
+      allow read: if hasRole(['Admin', 'Accountant', 'Receptionist']);
+      allow create: if isValidId(claimId)
+        && hasRole(['Admin', 'Accountant', 'Receptionist'])
+        && isValidInsuranceClaim(request.resource.data)
+        && isValidDemoCreate(request.resource.data)
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt == request.time;
+      allow update: if isValidId(claimId)
+        && hasRole(['Admin', 'Accountant', 'Receptionist'])
+        && isValidInsuranceClaim(request.resource.data)
+        && isValidDemoUpdate(request.resource.data, resource.data)
+        && request.resource.data.claimNumber == resource.data.claimNumber
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isValidId(claimId) && hasRole(['Admin']);
+    }
+
+    // 22. Blood Bank (Units & Atomic Issue Ledger)
+    match /bloodUnits/{unitId} {
+      allow read: if hasRole(['Admin', 'Doctor', 'Lab Technician']);
+      allow create: if isValidId(unitId)
+        && hasRole(['Admin', 'Doctor', 'Lab Technician'])
+        && isValidBloodUnit(request.resource.data)
+        && isValidDemoCreate(request.resource.data)
+        && request.resource.data.status in ['Available', 'Quarantined']
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt == request.time;
+      allow update: if isValidId(unitId)
+        && hasRole(['Admin', 'Doctor', 'Lab Technician'])
+        && isValidBloodUnit(request.resource.data)
+        && isValidDemoUpdate(request.resource.data, resource.data)
+        && request.resource.data.unitNumber == resource.data.unitNumber
+        && request.resource.data.createdAt == resource.data.createdAt
+        && !(resource.data.status == 'Issued' && request.resource.data.issuedToPatientId != resource.data.issuedToPatientId)
+        && !(resource.data.status != 'Available' && request.resource.data.status == 'Issued');
+      allow delete: if isValidId(unitId) && hasRole(['Admin']) && (resource.data.status != 'Issued' || resource.data.isDemo == true);
+    }
+
+    match /bloodIssues/{issueId} {
+      allow read: if hasRole(['Admin', 'Doctor', 'Lab Technician']);
+      allow create: if isValidId(issueId)
+        && hasRole(['Admin', 'Doctor', 'Lab Technician'])
+        && isValidBloodIssueLog(request.resource.data)
+        && isValidDemoCreate(request.resource.data);
+      allow update: if false;
+      allow delete: if isValidId(issueId) && hasRole(['Admin']);
+    }
+
+    // 23. Radiology & Diagnostic Imaging Orders
+    match /radiologyOrders/{orderId} {
+      allow read: if hasRole(['Admin', 'Doctor', 'Lab Technician']);
+      allow create: if isValidId(orderId)
+        && hasRole(['Admin', 'Doctor', 'Lab Technician'])
+        && isValidRadiologyOrder(request.resource.data)
+        && isValidDemoCreate(request.resource.data)
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt == request.time;
+      allow update: if isValidId(orderId)
+        && hasRole(['Admin', 'Doctor', 'Lab Technician'])
+        && isValidRadiologyOrder(request.resource.data)
+        && isValidDemoUpdate(request.resource.data, resource.data)
+        && request.resource.data.orderNumber == resource.data.orderNumber
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isValidId(orderId) && hasRole(['Admin']);
+    }
+
+    // 24. Patient Feedback (Visit Rating 1-5 & Comments)
+    match /patientFeedback/{feedbackId} {
+      allow read: if hasRole(['Admin', 'Doctor', 'Receptionist']);
+      allow create: if isValidId(feedbackId)
+        && hasRole(['Admin', 'Doctor', 'Receptionist'])
+        && isValidPatientFeedback(request.resource.data)
+        && isValidDemoCreate(request.resource.data)
+        && request.resource.data.submittedByUid == request.auth.uid
+        && request.resource.data.createdAt == request.time;
+      allow update: if isValidId(feedbackId)
+        && hasRole(['Admin', 'Doctor', 'Receptionist'])
+        && isValidPatientFeedback(request.resource.data)
+        && isValidDemoUpdate(request.resource.data, resource.data)
+        && request.resource.data.patientId == resource.data.patientId
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isValidId(feedbackId) && hasRole(['Admin']);
+    }
+
+    // ---------- PHASE 6: DEPARTMENTS MASTER (ADMIN MANAGEMENT) ----------
+
+    function isValidDepartment(data) {
+      return data.keys().hasAll(['code', 'name', 'headOfDepartment', 'locationFloor', 'phoneExtension', 'description', 'active', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['code', 'name', 'headOfDepartment', 'locationFloor', 'phoneExtension', 'description', 'active', 'isDemo', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.code is string && data.code.size() >= 2 && data.code.size() <= 20
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 100
+        && data.headOfDepartment is string && data.headOfDepartment.size() <= 120
+        && data.locationFloor is string && data.locationFloor.size() <= 80
+        && data.phoneExtension is string && data.phoneExtension.size() <= 30
+        && data.description is string && data.description.size() <= 400
+        && data.active is bool
+        && (!('isDemo' in data) || data.isDemo is bool)
+        && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128
+        && data.updatedAt == request.time;
+    }
+
+    match /departments/{departmentId} {
+      allow read: if hasRole(['Admin', 'Doctor', 'Receptionist', 'Accountant', 'Pharmacist', 'Lab Technician']);
+      allow create: if isValidId(departmentId)
+        && hasRole(['Admin'])
+        && isValidDepartment(request.resource.data)
+        && isValidDemoCreate(request.resource.data)
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt == request.time;
+      allow update: if isValidId(departmentId)
+        && hasRole(['Admin'])
+        && isValidDepartment(request.resource.data)
+        && isValidDemoUpdate(request.resource.data, resource.data)
+        && request.resource.data.createdBy == resource.data.createdBy
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isValidId(departmentId) && hasRole(['Admin']);
+    }
+  }
+}

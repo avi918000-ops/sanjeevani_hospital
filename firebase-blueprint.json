@@ -1,0 +1,1286 @@
+{
+  "entities": {
+    "SystemSetup": {
+      "title": "SystemSetup",
+      "description": "One-time initialization lock indicating whether the primary Admin account has been created.",
+      "type": "object",
+      "properties": {
+        "adminInitialized": {
+          "type": "boolean",
+          "description": "True once the initial Admin account has been created."
+        },
+        "initializedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when initialization completed."
+        }
+      },
+      "required": ["adminInitialized", "initializedAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Staff user profile, role assignment, status, language, and theme preferences.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "username": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 32,
+          "pattern": "^[a-z0-9._-]+$"
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "role": {
+          "type": "string",
+          "enum": [
+            "Admin",
+            "Doctor",
+            "Receptionist",
+            "Accountant",
+            "Pharmacist",
+            "Lab Technician"
+          ]
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "mustChangePassword": {
+          "type": "boolean"
+        },
+        "themePreference": {
+          "type": "object",
+          "description": "User-scoped preset, light/dark mode, and custom theme colors/font."
+        },
+        "language": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 10,
+          "description": "Preferred UI ISO language code for the user."
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "username",
+        "fullName",
+        "role",
+        "active",
+        "mustChangePassword",
+        "themePreference",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "BrandingSettings": {
+      "title": "BrandingSettings",
+      "description": "Hospital branding, media, contact, developer details, social links, and enabled languages.",
+      "type": "object",
+      "properties": {
+        "hospitalName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "appName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "tagline": { "type": "string", "maxLength": 160 },
+        "aboutText": { "type": "string", "maxLength": 1200 },
+        "address": { "type": "string", "maxLength": 300 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "email": { "type": "string", "maxLength": 120 },
+        "gstNumber": { "type": "string", "maxLength": 32 },
+        "logoDataUrl": { "type": "string" },
+        "bannerDataUrl": { "type": "string" },
+        "developerName": { "type": "string", "maxLength": 100 },
+        "developerEmail": { "type": "string", "maxLength": 120 },
+        "developerPhone": { "type": "string", "maxLength": 40 },
+        "socialLinks": { "type": "array" },
+        "enabledLanguages": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 }
+      },
+      "required": ["hospitalName", "appName", "tagline", "updatedAt", "updatedBy"]
+    },
+    "HospitalNotice": {
+      "title": "HospitalNotice",
+      "description": "Public hospital notices displayed on the home marquee and notice boards.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 2, "maxLength": 200 },
+        "category": {
+          "type": "string",
+          "enum": ["results_announcements", "important_notices"]
+        },
+        "publishedIsoDate": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "maxLength": 10
+        },
+        "linkUrl": { "type": "string", "maxLength": 500 },
+        "fileDataUrl": { "type": "string" },
+        "fileName": { "type": "string", "maxLength": 160 },
+        "fileMimeType": { "type": "string", "maxLength": 100 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "title",
+        "category",
+        "publishedIsoDate",
+        "createdBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable system audit log recording staff actions.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "username": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "action": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "module": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "details": { "type": "string", "maxLength": 500 },
+        "timestamp": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "username", "action", "module", "timestamp"]
+    },
+    "SystemCounters": {
+      "title": "SystemCounters",
+      "description": "Atomic sequence counters for generating hospital UHIDs and doctor codes.",
+      "type": "object",
+      "properties": {
+        "nextPatientSeq": { "type": "number" },
+        "nextDoctorSeq": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["nextPatientSeq", "nextDoctorSeq", "updatedAt"]
+    },
+    "Patient": {
+      "title": "Patient",
+      "description": "Patient demographic, UHID registry, allergy, and activation record.",
+      "type": "object",
+      "properties": {
+        "uhid": { "type": "string", "maxLength": 40 },
+        "patientCode": { "type": "string", "maxLength": 40 },
+        "fullName": { "type": "string", "maxLength": 120 },
+        "age": { "type": "number" },
+        "gender": { "type": "string", "enum": ["Male", "Female", "Other"] },
+        "phone": { "type": "string", "maxLength": 24 },
+        "address": { "type": "string", "maxLength": 300 },
+        "bloodGroup": {
+          "type": "string",
+          "enum": ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-", "Unknown"]
+        },
+        "emergencyContact": { "type": "string", "maxLength": 120 },
+        "allergies": { "type": "string", "maxLength": 500 },
+        "registrationIsoDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "active": { "type": "boolean" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uhid",
+        "patientCode",
+        "fullName",
+        "age",
+        "gender",
+        "phone",
+        "bloodGroup",
+        "registrationIsoDate",
+        "active",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Doctor": {
+      "title": "Doctor",
+      "description": "Doctor roster, specialization, INR fee, linked staff login, and weekly slot schedule.",
+      "type": "object",
+      "properties": {
+        "doctorCode": { "type": "string", "maxLength": 40 },
+        "fullName": { "type": "string", "maxLength": 120 },
+        "specialization": { "type": "string", "maxLength": 100 },
+        "department": { "type": "string", "maxLength": 80 },
+        "qualification": { "type": "string", "maxLength": 120 },
+        "consultationFeeInr": { "type": "number" },
+        "linkedStaffUid": { "type": "string", "maxLength": 128 },
+        "linkedStaffUsername": { "type": "string", "maxLength": 64 },
+        "weeklyAvailability": { "type": "array" },
+        "active": { "type": "boolean" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "doctorCode",
+        "fullName",
+        "specialization",
+        "department",
+        "qualification",
+        "consultationFeeInr",
+        "weeklyAvailability",
+        "active",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Appointment": {
+      "title": "Appointment",
+      "description": "Doctor-patient appointment record with slot, status, and staff ownership.",
+      "type": "object",
+      "properties": {
+        "appointmentNumber": { "type": "string", "maxLength": 40 },
+        "patientId": { "type": "string", "maxLength": 128 },
+        "patientUhid": { "type": "string", "maxLength": 40 },
+        "patientName": { "type": "string", "maxLength": 120 },
+        "doctorId": { "type": "string", "maxLength": 128 },
+        "doctorName": { "type": "string", "maxLength": 120 },
+        "doctorDepartment": { "type": "string", "maxLength": 80 },
+        "doctorStaffUid": { "type": "string", "maxLength": 128 },
+        "appointmentIsoDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "timeSlot": { "type": "string", "pattern": "^\\d{2}:\\d{2}$", "maxLength": 5 },
+        "status": { "type": "string", "enum": ["Scheduled", "Completed", "Cancelled", "No-show"] },
+        "notes": { "type": "string", "maxLength": 500 },
+        "consultationFeeInr": { "type": "number" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "appointmentNumber",
+        "patientId",
+        "patientUhid",
+        "patientName",
+        "doctorId",
+        "doctorName",
+        "appointmentIsoDate",
+        "timeSlot",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AppointmentSlotLock": {
+      "title": "AppointmentSlotLock",
+      "description": "Deterministic doctor-date-slot lock preventing concurrent double booking.",
+      "type": "object",
+      "properties": {
+        "doctorId": { "type": "string", "maxLength": 128 },
+        "doctorStaffUid": { "type": "string", "maxLength": 128 },
+        "appointmentIsoDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "timeSlot": { "type": "string", "maxLength": 5 },
+        "appointmentId": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["Scheduled", "Completed", "Cancelled", "No-show"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["doctorId", "appointmentIsoDate", "timeSlot", "appointmentId", "status", "updatedAt"]
+    },
+    "Bed": {
+      "title": "Bed",
+      "description": "Hospital bed inside a ward tracking occupancy, patient assignment lock, and maintenance state.",
+      "type": "object",
+      "properties": {
+        "bedNumber": { "type": "string", "maxLength": 40 },
+        "ward": { "type": "string", "maxLength": 80 },
+        "wardId": { "type": "string", "maxLength": 128 },
+        "wardType": { "type": "string", "maxLength": 40 },
+        "dailyChargeInr": { "type": "number" },
+        "status": {
+          "type": "string",
+          "enum": ["Available", "Occupied", "Cleaning", "Maintenance", "available", "occupied", "maintenance"]
+        },
+        "currentAdmissionId": { "type": "string", "maxLength": 128 },
+        "currentPatientId": { "type": "string", "maxLength": 128 },
+        "currentPatientUhid": { "type": "string", "maxLength": 40 },
+        "currentPatientName": { "type": "string", "maxLength": 120 },
+        "active": { "type": "boolean" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["bedNumber", "ward", "status", "updatedAt"]
+    },
+    "Phase4Counters": {
+      "title": "Phase4Counters",
+      "description": "Atomic sequence counters for IPD admissions, emergency cases, OT surgeries, and ambulance trips.",
+      "type": "object",
+      "properties": {
+        "nextAdmissionSeq": { "type": "number" },
+        "nextEmergencySeq": { "type": "number" },
+        "nextSurgerySeq": { "type": "number" },
+        "nextTripSeq": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["nextAdmissionSeq", "nextEmergencySeq", "nextSurgerySeq", "nextTripSeq", "updatedAt"]
+    },
+    "Ward": {
+      "title": "Ward",
+      "description": "Hospital ward definition with floor, type, and daily INR bed charge.",
+      "type": "object",
+      "properties": {
+        "wardCode": { "type": "string", "maxLength": 40 },
+        "name": { "type": "string", "maxLength": 80 },
+        "floor": { "type": "string", "maxLength": 40 },
+        "wardType": { "type": "string", "enum": ["General", "Semi-Private", "Private", "ICU", "NICU", "Emergency", "Maternity"] },
+        "dailyChargeInr": { "type": "number" },
+        "active": { "type": "boolean" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["wardCode", "name", "wardType", "dailyChargeInr", "active", "createdAt", "updatedAt"]
+    },
+    "Admission": {
+      "title": "Admission",
+      "description": "Inpatient admission linking patient, doctor, bed, transfer history, and printable discharge summary.",
+      "type": "object",
+      "properties": {
+        "admissionNumber": { "type": "string", "maxLength": 40 },
+        "patientId": { "type": "string", "maxLength": 128 },
+        "patientUhid": { "type": "string", "maxLength": 40 },
+        "patientName": { "type": "string", "maxLength": 120 },
+        "patientAge": { "type": "number" },
+        "patientGender": { "type": "string", "maxLength": 20 },
+        "patientPhone": { "type": "string", "maxLength": 24 },
+        "doctorId": { "type": "string", "maxLength": 128 },
+        "doctorName": { "type": "string", "maxLength": 120 },
+        "doctorDepartment": { "type": "string", "maxLength": 80 },
+        "wardId": { "type": "string", "maxLength": 128 },
+        "wardName": { "type": "string", "maxLength": 80 },
+        "bedId": { "type": "string", "maxLength": 128 },
+        "bedNumber": { "type": "string", "maxLength": 40 },
+        "admissionIsoDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "admissionTime": { "type": "string", "maxLength": 10 },
+        "admissionReason": { "type": "string", "maxLength": 300 },
+        "diagnosis": { "type": "string", "maxLength": 300 },
+        "status": { "type": "string", "enum": ["Admitted", "Discharged"] },
+        "bedHistory": { "type": "array" },
+        "dischargeIsoDate": { "type": "string", "maxLength": 10 },
+        "dischargeTime": { "type": "string", "maxLength": 10 },
+        "dischargeCondition": { "type": "string", "maxLength": 40 },
+        "clinicalSummary": { "type": "string", "maxLength": 3000 },
+        "treatmentGiven": { "type": "string", "maxLength": 2000 },
+        "medicationsOnDischarge": { "type": "string", "maxLength": 1500 },
+        "followUpInstructions": { "type": "string", "maxLength": 1000 },
+        "dischargedByUid": { "type": "string", "maxLength": 128 },
+        "dischargedByName": { "type": "string", "maxLength": 120 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "admissionNumber",
+        "patientId",
+        "patientName",
+        "wardId",
+        "wardName",
+        "bedId",
+        "bedNumber",
+        "admissionIsoDate",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "EmergencyCase": {
+      "title": "EmergencyCase",
+      "description": "Emergency casualty registration with Red/Yellow/Green triage priority and live queue tracking.",
+      "type": "object",
+      "properties": {
+        "emergencyNumber": { "type": "string", "maxLength": 40 },
+        "arrivalIsoDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "arrivalTime": { "type": "string", "maxLength": 10 },
+        "patientId": { "type": "string", "maxLength": 128 },
+        "patientUhid": { "type": "string", "maxLength": 40 },
+        "patientName": { "type": "string", "maxLength": 120 },
+        "patientAge": { "type": "number" },
+        "patientGender": { "type": "string", "maxLength": 20 },
+        "patientPhone": { "type": "string", "maxLength": 24 },
+        "triageLevel": { "type": "string", "enum": ["Red", "Yellow", "Green"] },
+        "chiefComplaint": { "type": "string", "maxLength": 400 },
+        "vitalsSummary": { "type": "string", "maxLength": 200 },
+        "assignedDoctorName": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["Waiting", "In Treatment", "Admitted", "Discharged", "Referred"] },
+        "notes": { "type": "string", "maxLength": 500 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "emergencyNumber",
+        "arrivalIsoDate",
+        "arrivalTime",
+        "patientName",
+        "triageLevel",
+        "chiefComplaint",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "OTRoom": {
+      "title": "OTRoom",
+      "description": "Operation theatre suite master.",
+      "type": "object",
+      "properties": {
+        "roomCode": { "type": "string", "maxLength": 40 },
+        "name": { "type": "string", "maxLength": 80 },
+        "floor": { "type": "string", "maxLength": 40 },
+        "otType": { "type": "string", "maxLength": 60 },
+        "status": { "type": "string", "enum": ["Available", "In Use", "Cleaning", "Maintenance"] },
+        "active": { "type": "boolean" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["roomCode", "name", "otType", "status", "active", "createdAt", "updatedAt"]
+    },
+    "SurgeryBooking": {
+      "title": "SurgeryBooking",
+      "description": "Operation theatre booking preventing overlapping slots in the same OT room.",
+      "type": "object",
+      "properties": {
+        "bookingNumber": { "type": "string", "maxLength": 40 },
+        "patientId": { "type": "string", "maxLength": 128 },
+        "patientUhid": { "type": "string", "maxLength": 40 },
+        "patientName": { "type": "string", "maxLength": 120 },
+        "surgeonId": { "type": "string", "maxLength": 128 },
+        "surgeonName": { "type": "string", "maxLength": 120 },
+        "surgeonDepartment": { "type": "string", "maxLength": 80 },
+        "anesthetistName": { "type": "string", "maxLength": 120 },
+        "otRoomId": { "type": "string", "maxLength": 128 },
+        "otRoomCode": { "type": "string", "maxLength": 40 },
+        "otRoomName": { "type": "string", "maxLength": 80 },
+        "procedureName": { "type": "string", "maxLength": 200 },
+        "scheduledIsoDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "startTime": { "type": "string", "pattern": "^\\d{2}:\\d{2}$", "maxLength": 5 },
+        "endTime": { "type": "string", "pattern": "^\\d{2}:\\d{2}$", "maxLength": 5 },
+        "durationMinutes": { "type": "number" },
+        "status": { "type": "string", "enum": ["Scheduled", "In Progress", "Completed", "Cancelled"] },
+        "preOpNotes": { "type": "string", "maxLength": 600 },
+        "postOpNotes": { "type": "string", "maxLength": 1000 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "bookingNumber",
+        "patientId",
+        "patientName",
+        "surgeonId",
+        "surgeonName",
+        "otRoomId",
+        "otRoomName",
+        "procedureName",
+        "scheduledIsoDate",
+        "startTime",
+        "endTime",
+        "durationMinutes",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "OTDaySchedule": {
+      "title": "OTDaySchedule",
+      "description": "Atomic per-room-per-day schedule lock preventing overlapping surgeries in the same OT.",
+      "type": "object",
+      "properties": {
+        "otRoomId": { "type": "string", "maxLength": 128 },
+        "scheduledIsoDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "slots": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["otRoomId", "scheduledIsoDate", "slots", "updatedAt"]
+    },
+    "AmbulanceVehicle": {
+      "title": "AmbulanceVehicle",
+      "description": "Hospital ambulance vehicle and assigned driver roster.",
+      "type": "object",
+      "properties": {
+        "vehicleNumber": { "type": "string", "maxLength": 40 },
+        "vehicleType": { "type": "string", "maxLength": 60 },
+        "driverName": { "type": "string", "maxLength": 100 },
+        "driverPhone": { "type": "string", "maxLength": 24 },
+        "status": { "type": "string", "enum": ["Available", "On Trip", "Maintenance"] },
+        "currentTripId": { "type": "string", "maxLength": 128 },
+        "active": { "type": "boolean" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["vehicleNumber", "vehicleType", "driverName", "driverPhone", "status", "active", "createdAt", "updatedAt"]
+    },
+    "AmbulanceTrip": {
+      "title": "AmbulanceTrip",
+      "description": "Ambulance trip request, dispatch, and completion log.",
+      "type": "object",
+      "properties": {
+        "tripNumber": { "type": "string", "maxLength": 40 },
+        "ambulanceId": { "type": "string", "maxLength": 128 },
+        "vehicleNumber": { "type": "string", "maxLength": 40 },
+        "driverName": { "type": "string", "maxLength": 100 },
+        "driverPhone": { "type": "string", "maxLength": 24 },
+        "patientId": { "type": "string", "maxLength": 128 },
+        "patientUhid": { "type": "string", "maxLength": 40 },
+        "patientName": { "type": "string", "maxLength": 120 },
+        "callerPhone": { "type": "string", "maxLength": 24 },
+        "pickupLocation": { "type": "string", "maxLength": 200 },
+        "dropLocation": { "type": "string", "maxLength": 200 },
+        "emergencyNotes": { "type": "string", "maxLength": 400 },
+        "tripIsoDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "requestedTime": { "type": "string", "maxLength": 10 },
+        "dispatchedTime": { "type": "string", "maxLength": 10 },
+        "completedTime": { "type": "string", "maxLength": 10 },
+        "distanceKm": { "type": "number" },
+        "fareInr": { "type": "number" },
+        "status": { "type": "string", "enum": ["Requested", "Dispatched", "Completed", "Cancelled"] },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdByUsername": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "tripNumber",
+        "ambulanceId",
+        "vehicleNumber",
+        "patientName",
+        "pickupLocation",
+        "dropLocation",
+        "tripIsoDate",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Phase3Counters": {
+      "title": "Phase3Counters",
+      "description": "Atomic sequence counters for invoice, pharmacy sale, lab order, and inventory item numbers.",
+      "type": "object",
+      "properties": {
+        "nextInvoiceSeq": { "type": "number" },
+        "nextSaleSeq": { "type": "number" },
+        "nextLabOrderSeq": { "type": "number" },
+        "nextInventoryItemSeq": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["nextInvoiceSeq", "nextSaleSeq", "nextLabOrderSeq", "nextInventoryItemSeq", "updatedAt"]
+    },
+    "Invoice": {
+      "title": "Invoice",
+      "description": "Patient billing invoice with line items, discount, GST %, payment status/mode, and INR totals.",
+      "type": "object",
+      "properties": {
+        "invoiceNumber": { "type": "string", "maxLength": 40 },
+        "invoiceIsoDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "patientId": { "type": "string", "maxLength": 128 },
+        "patientUhid": { "type": "string", "maxLength": 40 },
+        "patientName": { "type": "string", "maxLength": 120 },
+        "patientPhone": { "type": "string", "maxLength": 24 },
+        "lineItems": { "type": "array" },
+        "subtotalInr": { "type": "number" },
+        "discountInr": { "type": "number" },
+        "taxableAmountInr": { "type": "number" },
+        "gstPercent": { "type": "number" },
+        "gstAmountInr": { "type": "number" },
+        "totalAmountInr": { "type": "number" },
+        "amount": { "type": "number" },
+        "paidAmount": { "type": "number" },
+        "balanceInr": { "type": "number" },
+        "paymentStatus": { "type": "string", "enum": ["Unpaid", "Partial", "Paid"] },
+        "paymentMode": { "type": "string", "enum": ["Cash", "UPI", "Card"] },
+        "notes": { "type": "string", "maxLength": 500 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdByUsername": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "invoiceNumber",
+        "invoiceIsoDate",
+        "patientId",
+        "patientUhid",
+        "patientName",
+        "lineItems",
+        "subtotalInr",
+        "discountInr",
+        "gstPercent",
+        "totalAmountInr",
+        "amount",
+        "paidAmount",
+        "paymentStatus",
+        "paymentMode",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Medicine": {
+      "title": "Medicine",
+      "description": "Pharmacy medicine master with batch, expiry date, stock, reorder threshold, and INR price.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 120 },
+        "genericName": { "type": "string", "maxLength": 120 },
+        "batchNumber": { "type": "string", "maxLength": 40 },
+        "expiryIsoDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "stockQty": { "type": "number" },
+        "reorderLevel": { "type": "number" },
+        "unitPriceInr": { "type": "number" },
+        "manufacturer": { "type": "string", "maxLength": 100 },
+        "active": { "type": "boolean" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "name",
+        "batchNumber",
+        "expiryIsoDate",
+        "stockQty",
+        "reorderLevel",
+        "unitPriceInr",
+        "active",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PharmacySale": {
+      "title": "PharmacySale",
+      "description": "Patient medicine dispensing transaction that atomically reduces medicine stock.",
+      "type": "object",
+      "properties": {
+        "saleNumber": { "type": "string", "maxLength": 40 },
+        "saleIsoDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "patientId": { "type": "string", "maxLength": 128 },
+        "patientUhid": { "type": "string", "maxLength": 40 },
+        "patientName": { "type": "string", "maxLength": 120 },
+        "items": { "type": "array" },
+        "totalAmountInr": { "type": "number" },
+        "paymentMode": { "type": "string", "enum": ["Cash", "UPI", "Card"] },
+        "notes": { "type": "string", "maxLength": 400 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdByUsername": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "saleNumber",
+        "saleIsoDate",
+        "patientId",
+        "patientUhid",
+        "patientName",
+        "items",
+        "totalAmountInr",
+        "paymentMode",
+        "createdAt"
+      ]
+    },
+    "InventoryItem": {
+      "title": "InventoryItem",
+      "description": "General hospital consumables and equipment item with stock and reorder level.",
+      "type": "object",
+      "properties": {
+        "itemCode": { "type": "string", "maxLength": 40 },
+        "name": { "type": "string", "maxLength": 120 },
+        "category": { "type": "string", "enum": ["Consumables", "Equipment", "Surgical", "Linen & General", "Other"] },
+        "unit": { "type": "string", "maxLength": 30 },
+        "stockQty": { "type": "number" },
+        "reorderLevel": { "type": "number" },
+        "unitCostInr": { "type": "number" },
+        "location": { "type": "string", "maxLength": 80 },
+        "supplierName": { "type": "string", "maxLength": 100 },
+        "active": { "type": "boolean" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "itemCode",
+        "name",
+        "category",
+        "unit",
+        "stockQty",
+        "reorderLevel",
+        "unitCostInr",
+        "active",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "InventoryTransaction": {
+      "title": "InventoryTransaction",
+      "description": "Immutable Stock In / Stock Out movement ledger for general hospital inventory.",
+      "type": "object",
+      "properties": {
+        "itemId": { "type": "string", "maxLength": 128 },
+        "itemCode": { "type": "string", "maxLength": 40 },
+        "itemName": { "type": "string", "maxLength": 120 },
+        "type": { "type": "string", "enum": ["STOCK_IN", "STOCK_OUT"] },
+        "quantity": { "type": "number" },
+        "previousStock": { "type": "number" },
+        "newStock": { "type": "number" },
+        "txnIsoDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "reference": { "type": "string", "maxLength": 160 },
+        "performedBy": { "type": "string", "maxLength": 128 },
+        "performedByUsername": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "itemId",
+        "itemCode",
+        "itemName",
+        "type",
+        "quantity",
+        "previousStock",
+        "newStock",
+        "txnIsoDate",
+        "createdAt"
+      ]
+    },
+    "LabTest": {
+      "title": "LabTest",
+      "description": "Laboratory test master with category, specimen type, reference range, and INR price.",
+      "type": "object",
+      "properties": {
+        "testCode": { "type": "string", "maxLength": 40 },
+        "name": { "type": "string", "maxLength": 120 },
+        "category": { "type": "string", "maxLength": 60 },
+        "sampleType": { "type": "string", "maxLength": 40 },
+        "normalRange": { "type": "string", "maxLength": 120 },
+        "unit": { "type": "string", "maxLength": 40 },
+        "priceInr": { "type": "number" },
+        "turnaroundHours": { "type": "number" },
+        "active": { "type": "boolean" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "testCode",
+        "name",
+        "category",
+        "sampleType",
+        "priceInr",
+        "active",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LabOrder": {
+      "title": "LabOrder",
+      "description": "Patient diagnostic lab order tracking Ordered, Sample collected, Completed, and printable report fields.",
+      "type": "object",
+      "properties": {
+        "orderNumber": { "type": "string", "maxLength": 40 },
+        "orderIsoDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "patientId": { "type": "string", "maxLength": 128 },
+        "patientUhid": { "type": "string", "maxLength": 40 },
+        "patientName": { "type": "string", "maxLength": 120 },
+        "patientAge": { "type": "number" },
+        "patientGender": { "type": "string", "maxLength": 20 },
+        "doctorName": { "type": "string", "maxLength": 120 },
+        "testId": { "type": "string", "maxLength": 128 },
+        "testCode": { "type": "string", "maxLength": 40 },
+        "testName": { "type": "string", "maxLength": 120 },
+        "sampleType": { "type": "string", "maxLength": 40 },
+        "normalRange": { "type": "string", "maxLength": 120 },
+        "unit": { "type": "string", "maxLength": 40 },
+        "priceInr": { "type": "number" },
+        "status": { "type": "string", "enum": ["Ordered", "Sample collected", "Completed"] },
+        "sampleCollectedIsoDate": { "type": "string", "maxLength": 10 },
+        "completedIsoDate": { "type": "string", "maxLength": 10 },
+        "resultValue": { "type": "string", "maxLength": 300 },
+        "resultFlag": { "type": "string", "enum": ["Pending", "Normal", "Abnormal", "Critical"] },
+        "remarks": { "type": "string", "maxLength": 500 },
+        "verifiedByName": { "type": "string", "maxLength": 120 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "orderNumber",
+        "orderIsoDate",
+        "patientId",
+        "patientUhid",
+        "patientName",
+        "testId",
+        "testCode",
+        "testName",
+        "priceInr",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Phase5Counters": {
+      "title": "Phase5Counters",
+      "description": "Atomic sequence counters for staff codes, insurance claims, blood units, and radiology orders.",
+      "type": "object",
+      "properties": {
+        "nextStaffSeq": { "type": "number" },
+        "nextClaimSeq": { "type": "number" },
+        "nextBloodUnitSeq": { "type": "number" },
+        "nextRadiologySeq": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["nextStaffSeq", "nextClaimSeq", "nextBloodUnitSeq", "nextRadiologySeq", "updatedAt"]
+    },
+    "StaffRecord": {
+      "title": "StaffRecord",
+      "description": "Hospital HR staff profile with department, designation, joining date, and monthly salary.",
+      "type": "object",
+      "properties": {
+        "staffCode": { "type": "string", "maxLength": 40 },
+        "fullName": { "type": "string", "maxLength": 120 },
+        "department": { "type": "string", "maxLength": 80 },
+        "designation": { "type": "string", "maxLength": 100 },
+        "phone": { "type": "string", "maxLength": 24 },
+        "email": { "type": "string", "maxLength": 120 },
+        "joiningIsoDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "monthlySalaryInr": { "type": "number" },
+        "active": { "type": "boolean" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["staffCode", "fullName", "department", "designation", "phone", "joiningIsoDate", "monthlySalaryInr", "active", "createdAt", "updatedAt"]
+    },
+    "StaffShift": {
+      "title": "StaffShift",
+      "description": "Departmental shift roster assignment for a staff member.",
+      "type": "object",
+      "properties": {
+        "staffId": { "type": "string", "maxLength": 128 },
+        "staffCode": { "type": "string", "maxLength": 40 },
+        "staffName": { "type": "string", "maxLength": 120 },
+        "department": { "type": "string", "maxLength": 80 },
+        "shiftIsoDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "shiftName": { "type": "string", "enum": ["Morning", "Evening", "Night", "General"] },
+        "startTime": { "type": "string", "pattern": "^\\d{2}:\\d{2}$", "maxLength": 5 },
+        "endTime": { "type": "string", "pattern": "^\\d{2}:\\d{2}$", "maxLength": 5 },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["staffId", "staffCode", "staffName", "department", "shiftIsoDate", "shiftName", "startTime", "endTime", "createdAt", "updatedAt"]
+    },
+    "StaffAttendance": {
+      "title": "StaffAttendance",
+      "description": "Daily staff attendance record keyed by staff and date.",
+      "type": "object",
+      "properties": {
+        "staffId": { "type": "string", "maxLength": 128 },
+        "staffCode": { "type": "string", "maxLength": 40 },
+        "staffName": { "type": "string", "maxLength": 120 },
+        "department": { "type": "string", "maxLength": 80 },
+        "attendanceIsoDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "status": { "type": "string", "enum": ["Present", "Absent", "Half-Day", "On Leave"] },
+        "checkInTime": { "type": "string", "maxLength": 10 },
+        "checkOutTime": { "type": "string", "maxLength": 10 },
+        "remarks": { "type": "string", "maxLength": 300 },
+        "markedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["staffId", "staffCode", "staffName", "department", "attendanceIsoDate", "status", "createdAt", "updatedAt"]
+    },
+    "StaffLeaveRequest": {
+      "title": "StaffLeaveRequest",
+      "description": "Staff leave request with Pending, Approved, or Rejected workflow.",
+      "type": "object",
+      "properties": {
+        "staffId": { "type": "string", "maxLength": 128 },
+        "staffCode": { "type": "string", "maxLength": 40 },
+        "staffName": { "type": "string", "maxLength": 120 },
+        "department": { "type": "string", "maxLength": 80 },
+        "leaveType": { "type": "string", "enum": ["Casual", "Sick", "Earned", "Emergency", "Unpaid"] },
+        "fromIsoDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "toIsoDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "daysCount": { "type": "number" },
+        "reason": { "type": "string", "maxLength": 400 },
+        "status": { "type": "string", "enum": ["Pending", "Approved", "Rejected"] },
+        "reviewedByUid": { "type": "string", "maxLength": 128 },
+        "reviewedByName": { "type": "string", "maxLength": 120 },
+        "reviewNotes": { "type": "string", "maxLength": 300 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["staffId", "staffCode", "staffName", "department", "leaveType", "fromIsoDate", "toIsoDate", "daysCount", "reason", "status", "createdAt", "updatedAt"]
+    },
+    "InsuranceCompany": {
+      "title": "InsuranceCompany",
+      "description": "Empanelled insurance company, TPA, or government health scheme master.",
+      "type": "object",
+      "properties": {
+        "companyCode": { "type": "string", "maxLength": 40 },
+        "name": { "type": "string", "maxLength": 140 },
+        "companyType": { "type": "string", "enum": ["Insurance", "TPA", "Govt Scheme"] },
+        "tpaName": { "type": "string", "maxLength": 120 },
+        "contactPerson": { "type": "string", "maxLength": 100 },
+        "phone": { "type": "string", "maxLength": 24 },
+        "email": { "type": "string", "maxLength": 120 },
+        "active": { "type": "boolean" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["companyCode", "name", "companyType", "active", "createdAt", "updatedAt"]
+    },
+    "PatientPolicy": {
+      "title": "PatientPolicy",
+      "description": "Patient insurance policy record linked to an insurer or TPA.",
+      "type": "object",
+      "properties": {
+        "policyNumber": { "type": "string", "maxLength": 60 },
+        "patientId": { "type": "string", "maxLength": 128 },
+        "patientUhid": { "type": "string", "maxLength": 40 },
+        "patientName": { "type": "string", "maxLength": 120 },
+        "companyId": { "type": "string", "maxLength": 128 },
+        "companyName": { "type": "string", "maxLength": 140 },
+        "tpaName": { "type": "string", "maxLength": 120 },
+        "sumInsuredInr": { "type": "number" },
+        "validFromIsoDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "validToIsoDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "status": { "type": "string", "enum": ["Active", "Expired", "Suspended"] },
+        "notes": { "type": "string", "maxLength": 400 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["policyNumber", "patientId", "patientUhid", "patientName", "companyId", "companyName", "sumInsuredInr", "validFromIsoDate", "validToIsoDate", "status", "createdAt", "updatedAt"]
+    },
+    "InsuranceClaim": {
+      "title": "InsuranceClaim",
+      "description": "TPA insurance claim lifecycle tracking Submitted, Approved, Rejected, and Settled states.",
+      "type": "object",
+      "properties": {
+        "claimNumber": { "type": "string", "maxLength": 40 },
+        "claimIsoDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "patientId": { "type": "string", "maxLength": 128 },
+        "patientUhid": { "type": "string", "maxLength": 40 },
+        "patientName": { "type": "string", "maxLength": 120 },
+        "policyId": { "type": "string", "maxLength": 128 },
+        "policyNumber": { "type": "string", "maxLength": 60 },
+        "companyId": { "type": "string", "maxLength": 128 },
+        "companyName": { "type": "string", "maxLength": 140 },
+        "invoiceNumber": { "type": "string", "maxLength": 40 },
+        "diagnosisOrSummary": { "type": "string", "maxLength": 300 },
+        "claimAmountInr": { "type": "number" },
+        "approvedAmountInr": { "type": "number" },
+        "settledAmountInr": { "type": "number" },
+        "status": { "type": "string", "enum": ["Submitted", "Approved", "Rejected", "Settled"] },
+        "remarks": { "type": "string", "maxLength": 400 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["claimNumber", "claimIsoDate", "patientId", "patientName", "policyId", "policyNumber", "companyId", "companyName", "claimAmountInr", "approvedAmountInr", "settledAmountInr", "status", "createdAt", "updatedAt"]
+    },
+    "BloodUnit": {
+      "title": "BloodUnit",
+      "description": "Blood bank inventory unit tracked by blood group, bag number, expiry, and atomic issuance lock.",
+      "type": "object",
+      "properties": {
+        "unitNumber": { "type": "string", "maxLength": 40 },
+        "bagNumber": { "type": "string", "maxLength": 40 },
+        "bloodGroup": { "type": "string", "enum": ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"] },
+        "componentType": { "type": "string", "enum": ["Whole Blood", "PRBC", "FFP", "Platelets"] },
+        "volumeMl": { "type": "number" },
+        "donorName": { "type": "string", "maxLength": 120 },
+        "donorPhone": { "type": "string", "maxLength": 24 },
+        "collectionIsoDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "expiryIsoDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "status": { "type": "string", "enum": ["Available", "Issued", "Expired", "Quarantined"] },
+        "issuedToPatientId": { "type": "string", "maxLength": 128 },
+        "issuedToPatientUhid": { "type": "string", "maxLength": 40 },
+        "issuedToPatientName": { "type": "string", "maxLength": 120 },
+        "issuedIsoDate": { "type": "string", "maxLength": 10 },
+        "issuedNotes": { "type": "string", "maxLength": 300 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["unitNumber", "bagNumber", "bloodGroup", "componentType", "volumeMl", "collectionIsoDate", "expiryIsoDate", "status", "createdAt", "updatedAt"]
+    },
+    "BloodIssueLog": {
+      "title": "BloodIssueLog",
+      "description": "Immutable ledger of blood units cross-matched and issued to patients.",
+      "type": "object",
+      "properties": {
+        "unitId": { "type": "string", "maxLength": 128 },
+        "unitNumber": { "type": "string", "maxLength": 40 },
+        "bagNumber": { "type": "string", "maxLength": 40 },
+        "bloodGroup": { "type": "string", "enum": ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"] },
+        "componentType": { "type": "string", "maxLength": 40 },
+        "patientId": { "type": "string", "maxLength": 128 },
+        "patientUhid": { "type": "string", "maxLength": 40 },
+        "patientName": { "type": "string", "maxLength": 120 },
+        "doctorName": { "type": "string", "maxLength": 120 },
+        "issueIsoDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "crossMatchRef": { "type": "string", "maxLength": 60 },
+        "notes": { "type": "string", "maxLength": 300 },
+        "issuedByUid": { "type": "string", "maxLength": 128 },
+        "issuedByName": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["unitId", "unitNumber", "bagNumber", "bloodGroup", "patientId", "patientName", "issueIsoDate", "issuedByUid", "createdAt"]
+    },
+    "RadiologyOrder": {
+      "title": "RadiologyOrder",
+      "description": "Diagnostic imaging order (X-Ray, CT, MRI, USG) with structured text report.",
+      "type": "object",
+      "properties": {
+        "orderNumber": { "type": "string", "maxLength": 40 },
+        "orderIsoDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "patientId": { "type": "string", "maxLength": 128 },
+        "patientUhid": { "type": "string", "maxLength": 40 },
+        "patientName": { "type": "string", "maxLength": 120 },
+        "patientAge": { "type": "number" },
+        "patientGender": { "type": "string", "maxLength": 20 },
+        "doctorName": { "type": "string", "maxLength": 120 },
+        "modality": { "type": "string", "enum": ["X-Ray", "CT", "MRI", "USG"] },
+        "studyName": { "type": "string", "maxLength": 140 },
+        "clinicalIndication": { "type": "string", "maxLength": 300 },
+        "priority": { "type": "string", "enum": ["Routine", "Urgent", "STAT"] },
+        "status": { "type": "string", "enum": ["Ordered", "In Progress", "Completed", "Cancelled"] },
+        "performedIsoDate": { "type": "string", "maxLength": 10 },
+        "completedIsoDate": { "type": "string", "maxLength": 10 },
+        "findingsText": { "type": "string", "maxLength": 3000 },
+        "impressionText": { "type": "string", "maxLength": 1500 },
+        "radiologistName": { "type": "string", "maxLength": 120 },
+        "priceInr": { "type": "number" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orderNumber", "orderIsoDate", "patientId", "patientUhid", "patientName", "modality", "studyName", "priority", "status", "priceInr", "createdAt", "updatedAt"]
+    },
+    "PatientFeedback": {
+      "title": "PatientFeedback",
+      "description": "Patient visit satisfaction rating (1 to 5 stars) and qualitative comment.",
+      "type": "object",
+      "properties": {
+        "patientId": { "type": "string", "maxLength": 128 },
+        "patientUhid": { "type": "string", "maxLength": 40 },
+        "patientName": { "type": "string", "maxLength": 120 },
+        "appointmentId": { "type": "string", "maxLength": 128 },
+        "appointmentNumber": { "type": "string", "maxLength": 40 },
+        "doctorName": { "type": "string", "maxLength": 120 },
+        "visitIsoDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "rating": { "type": "number" },
+        "comment": { "type": "string", "maxLength": 600 },
+        "submittedByUid": { "type": "string", "maxLength": 128 },
+        "submittedByUsername": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["patientId", "patientName", "visitIsoDate", "rating", "submittedByUid", "createdAt", "updatedAt"]
+    },
+    "Department": {
+      "title": "Department",
+      "description": "Clinical and operational hospital department master managed by Admin.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "maxLength": 20 },
+        "name": { "type": "string", "maxLength": 100 },
+        "headOfDepartment": { "type": "string", "maxLength": 120 },
+        "locationFloor": { "type": "string", "maxLength": 80 },
+        "phoneExtension": { "type": "string", "maxLength": 30 },
+        "description": { "type": "string", "maxLength": 400 },
+        "active": { "type": "boolean" },
+        "isDemo": { "type": "boolean" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "name", "active", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/system/setup": {
+      "schema": { "$ref": "#/entities/SystemSetup" },
+      "description": "Single immutable document tracking whether the initial Admin has been created."
+    },
+    "/system/counters": {
+      "schema": { "$ref": "#/entities/SystemCounters" },
+      "description": "Atomic sequence counters for generating unique UHIDs and doctor codes."
+    },
+    "/system/phase3Counters": {
+      "schema": { "$ref": "#/entities/Phase3Counters" },
+      "description": "Atomic sequence counters for invoices, pharmacy sales, lab orders, and inventory items."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Staff accounts, assigned roles, active status, language, and personal theme preferences."
+    },
+    "/settings/branding": {
+      "schema": { "$ref": "#/entities/BrandingSettings" },
+      "description": "Publicly readable hospital branding, footer, developer details, social links, and enabled languages."
+    },
+    "/notices/{noticeId}": {
+      "schema": { "$ref": "#/entities/HospitalNotice" },
+      "description": "Publicly readable hospital announcements and notices managed by Admin."
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable audit trail entries for all security, clinical, and financial actions."
+    },
+    "/patients/{patientId}": {
+      "schema": { "$ref": "#/entities/Patient" },
+      "description": "Patient records with UHID, demographics, emergency contact, allergies, and status."
+    },
+    "/doctors/{doctorId}": {
+      "schema": { "$ref": "#/entities/Doctor" },
+      "description": "Doctor roster with specialization, qualification, INR fee, and weekly slot schedule."
+    },
+    "/appointments/{appointmentId}": {
+      "schema": { "$ref": "#/entities/Appointment" },
+      "description": "Booked appointments filtered by doctor ownership for Doctor role."
+    },
+    "/appointmentSlots/{slotKey}": {
+      "schema": { "$ref": "#/entities/AppointmentSlotLock" },
+      "description": "Non-PII atomic slot locks preventing double booking of any doctor slot."
+    },
+    "/beds/{bedId}": {
+      "schema": { "$ref": "#/entities/Bed" },
+      "description": "Hospital beds counted on the Dashboard."
+    },
+    "/invoices/{invoiceId}": {
+      "schema": { "$ref": "#/entities/Invoice" },
+      "description": "Itemized GST invoices and payments summed for Dashboard INR revenue."
+    },
+    "/medicines/{medicineId}": {
+      "schema": { "$ref": "#/entities/Medicine" },
+      "description": "Pharmacy medicine master catalog with stock and batch expiry."
+    },
+    "/pharmacySales/{saleId}": {
+      "schema": { "$ref": "#/entities/PharmacySale" },
+      "description": "Dispensing bills linked to patients with atomic stock deduction."
+    },
+    "/inventoryItems/{itemId}": {
+      "schema": { "$ref": "#/entities/InventoryItem" },
+      "description": "Hospital consumables and equipment inventory master."
+    },
+    "/inventoryTransactions/{txnId}": {
+      "schema": { "$ref": "#/entities/InventoryTransaction" },
+      "description": "Immutable stock-in and stock-out movement records."
+    },
+    "/labTests/{testId}": {
+      "schema": { "$ref": "#/entities/LabTest" },
+      "description": "Laboratory test master with prices and reference intervals."
+    },
+    "/labOrders/{orderId}": {
+      "schema": { "$ref": "#/entities/LabOrder" },
+      "description": "Patient laboratory test orders, specimen states, results, and reports."
+    },
+    "/system/phase4Counters": {
+      "schema": { "$ref": "#/entities/Phase4Counters" },
+      "description": "Atomic sequence counters for IPD admissions, emergencies, OT surgeries, and ambulance trips."
+    },
+    "/wards/{wardId}": {
+      "schema": { "$ref": "#/entities/Ward" },
+      "description": "Hospital wards with daily charge and ward category."
+    },
+    "/admissions/{admissionId}": {
+      "schema": { "$ref": "#/entities/Admission" },
+      "description": "IPD patient admissions, bed transfer history, and printable discharge summaries."
+    },
+    "/emergencies/{emergencyId}": {
+      "schema": { "$ref": "#/entities/EmergencyCase" },
+      "description": "Emergency triage queue entries with Red/Yellow/Green priority."
+    },
+    "/otRooms/{roomId}": {
+      "schema": { "$ref": "#/entities/OTRoom" },
+      "description": "Operation theatre room master."
+    },
+    "/surgeries/{surgeryId}": {
+      "schema": { "$ref": "#/entities/SurgeryBooking" },
+      "description": "Scheduled OT surgeries."
+    },
+    "/otDaySchedules/{scheduleId}": {
+      "schema": { "$ref": "#/entities/OTDaySchedule" },
+      "description": "Atomic OT room-day lock documents preventing overlapping surgery bookings."
+    },
+    "/ambulances/{ambulanceId}": {
+      "schema": { "$ref": "#/entities/AmbulanceVehicle" },
+      "description": "Hospital ambulance fleet and driver assignments."
+    },
+    "/ambulanceTrips/{tripId}": {
+      "schema": { "$ref": "#/entities/AmbulanceTrip" },
+      "description": "Ambulance dispatch requests, active trips, and completed trip logs."
+    },
+    "/system/phase5Counters": {
+      "schema": { "$ref": "#/entities/Phase5Counters" },
+      "description": "Atomic sequence counters for HR staff codes, insurance claims, blood units, and radiology orders."
+    },
+    "/staffRecords/{staffId}": {
+      "schema": { "$ref": "#/entities/StaffRecord" },
+      "description": "Hospital staff directory managed under Staff & HR."
+    },
+    "/staffShifts/{shiftId}": {
+      "schema": { "$ref": "#/entities/StaffShift" },
+      "description": "Departmental shift roster assignments."
+    },
+    "/staffAttendance/{attendanceId}": {
+      "schema": { "$ref": "#/entities/StaffAttendance" },
+      "description": "Daily staff attendance records keyed by staffId and date."
+    },
+    "/staffLeaveRequests/{leaveId}": {
+      "schema": { "$ref": "#/entities/StaffLeaveRequest" },
+      "description": "Staff leave requests with Admin/Accountant approval workflow."
+    },
+    "/insuranceCompanies/{companyId}": {
+      "schema": { "$ref": "#/entities/InsuranceCompany" },
+      "description": "Empanelled insurance companies and TPAs."
+    },
+    "/patientPolicies/{policyId}": {
+      "schema": { "$ref": "#/entities/PatientPolicy" },
+      "description": "Patient insurance policy records."
+    },
+    "/insuranceClaims/{claimId}": {
+      "schema": { "$ref": "#/entities/InsuranceClaim" },
+      "description": "Insurance and TPA claims lifecycle records."
+    },
+    "/bloodUnits/{unitId}": {
+      "schema": { "$ref": "#/entities/BloodUnit" },
+      "description": "Blood bank component inventory with expiry and issuance state."
+    },
+    "/bloodIssues/{issueId}": {
+      "schema": { "$ref": "#/entities/BloodIssueLog" },
+      "description": "Immutable blood bank issuance ledger."
+    },
+    "/radiologyOrders/{orderId}": {
+      "schema": { "$ref": "#/entities/RadiologyOrder" },
+      "description": "Radiology imaging orders and structured diagnostic reports."
+    },
+    "/patientFeedback/{feedbackId}": {
+      "schema": { "$ref": "#/entities/PatientFeedback" },
+      "description": "Patient visit satisfaction ratings (1-5 stars) and feedback comments."
+    },
+    "/departments/{departmentId}": {
+      "schema": { "$ref": "#/entities/Department" },
+      "description": "Hospital clinical and administrative departments managed in Admin Settings."
+    }
+  }
+}
