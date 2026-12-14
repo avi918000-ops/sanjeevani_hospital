@@ -7,12 +7,12 @@ import {VitePWA} from 'vite-plugin-pwa';
 
 const PWA_MANIFEST = {
   id: '/',
-  name: 'NIMACT HOSPITAL MANAGEMENT PRO MAX',
-  short_name: 'NIMACT HMS',
+  name: 'Sanjeevani',
+  short_name: 'Sanjeevani',
   description:
     'Enterprise hospital management system with role-based clinical workspaces, live Firestore telemetry, audit logging, and theme customization.',
   theme_color: '#0B1F3A',
-  background_color: '#F8FAFC',
+  background_color: '#F4F7FB',
   display: 'standalone' as const,
   start_url: '/',
   scope: '/',
@@ -30,6 +30,12 @@ const PWA_MANIFEST = {
       purpose: 'any',
     },
     {
+      src: '/pwa-maskable-192x192.png',
+      sizes: '192x192',
+      type: 'image/png',
+      purpose: 'maskable',
+    },
+    {
       src: '/pwa-maskable-512x512.png',
       sizes: '512x512',
       type: 'image/png',
@@ -45,11 +51,13 @@ export default defineConfig(() => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
+        injectRegister: null,
         includeAssets: [
           'icon.svg',
           'apple-touch-icon.png',
           'pwa-192x192.png',
           'pwa-512x512.png',
+          'pwa-maskable-192x192.png',
           'pwa-maskable-512x512.png',
         ],
         manifest: PWA_MANIFEST,
@@ -90,70 +98,25 @@ export default defineConfig(() => {
         },
         // Disabled in dev because vite-plugin-pwa calls import.meta.hot.send()
         // before Vite 8's WebSocket connects (or when DISABLE_HMR=true),
-        // throwing SendBeforeConnectError. Production build generates full SW + manifest.
+        // throwing SendBeforeConnectError. In dev, public/sw.js and public/manifest.webmanifest serve directly.
         devOptions: {
           enabled: false,
         },
       }),
       {
-        name: 'serve-dev-pwa-manifest',
+        name: 'serve-dev-pwa-headers',
         apply: 'serve',
         configureServer(server) {
           server.middlewares.use((req, res, next) => {
             const urlPath = (req.url || '').split('?')[0];
             if (urlPath === '/manifest.webmanifest') {
-              res.statusCode = 200;
-              res.setHeader('Content-Type', 'application/manifest+json');
-              res.end(JSON.stringify(PWA_MANIFEST));
-              return;
-            }
-            if (urlPath === '/@vite-plugin-pwa/pwa-entry-point-loaded') {
-              res.statusCode = 200;
-              res.setHeader('Content-Type', 'application/javascript');
-              res.setHeader('Cache-Control', 'no-store');
-              res.end('export default function registerDevSW() {}\n');
-              return;
-            }
-            if (urlPath === '/dev-sw.js' || urlPath === '/sw.js') {
-              res.statusCode = 200;
-              res.setHeader('Content-Type', 'application/javascript');
-              res.setHeader('Cache-Control', 'no-store');
-              res.end(
-                [
-                  "self.addEventListener('install', () => self.skipWaiting());",
-                  "self.addEventListener('activate', (event) => {",
-                  '  event.waitUntil((async () => {',
-                  '    try {',
-                  '      const keys = await caches.keys();',
-                  '      await Promise.all(keys.map((k) => caches.delete(k)));',
-                  '      await self.registration.unregister();',
-                  "      const clients = await self.clients.matchAll({ type: 'window' });",
-                  '      clients.forEach((client) => client.navigate(client.url));',
-                  '    } catch {}',
-                  '  })());',
-                  '});',
-                ].join('\n'),
-              );
-              return;
-            }
-            if (urlPath === '/registerSW.js') {
-              res.statusCode = 200;
-              res.setHeader('Content-Type', 'application/javascript');
-              res.setHeader('Cache-Control', 'no-store');
-              res.end('// Dev SW disabled to prevent Vite HMR send-before-connect errors\n');
-              return;
+              res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
+            } else if (urlPath === '/sw.js') {
+              res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+              res.setHeader('Service-Worker-Allowed', '/');
             }
             next();
           });
-        },
-        transformIndexHtml(html: string) {
-          if (html.includes('rel="manifest"')) {
-            return html;
-          }
-          return html.replace(
-            '</head>',
-            '    <link rel="manifest" href="/manifest.webmanifest" />\n  </head>',
-          );
         },
       },
       // Copies src/assets into dist/ so root-relative URLs like
